@@ -1,6 +1,7 @@
 import { CompetencyUnit, LearningLevel, LevelId, WorkActivity } from '../types/game';
 import { FINAL_CHALLENGE_T3, TAHAP3_COMPETENCY_UNITS } from './curriculumLevel3';
 import { FINAL_CHALLENGE_T4, TAHAP4_COMPETENCY_UNITS } from './curriculumLevel4';
+import { FINAL_CHALLENGE_T5, TAHAP5_COMPETENCY_UNITS } from './curriculumLevel5';
 
 export const HERO_ARENA_IMAGE = '/src/assets/images/hero_electrical_arena_1796001229083.jpg';
 export const FINAL_CREST_IMAGE = '/src/assets/images/cu_final_emblem_1796001230658.jpg';
@@ -9,6 +10,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
   {
     id: 'C01',
     levelId: 'T2',
+    competencyCategory: 'Core',
     code: 'CU 01',
     nossCode: 'F432-005-2:2019-C01',
     title: 'Lukisan Satu Fasa',
@@ -21,7 +23,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C01-WA01',
         cuId: 'C01',
         code: 'WA 01',
-        title: 'Keperluan Lukisan Satu Fasa',
+        title: 'Sediakan keperluan lukisan satu fasa',
         subtitle: 'Simbol piawai, skala pelan & blok tajuk',
         passThresholdPercent: 80,
         questions: [
@@ -126,7 +128,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C01-WA02',
         cuId: 'C01',
         code: 'WA 02',
-        title: 'Lukisan Skematik & Susun Atur',
+        title: 'Hasilkan lukisan satu fasa',
         subtitle: 'Litar lampu, soket jejari/gelang & agihan DB',
         passThresholdPercent: 80,
         questions: [
@@ -231,7 +233,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C01-WA03',
         cuId: 'C01',
         code: 'WA 03',
-        title: 'Pengiraan Keperluan Bahan',
+        title: 'Kira keperluan bahan',
         subtitle: 'Anggaran panjang kabel, saiz konduit & beban',
         passThresholdPercent: 80,
         questions: [
@@ -326,7 +328,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C01-WA04',
         cuId: 'C01',
         code: 'WA 04',
-        title: 'Cadangan Kertas Kerja Lukisan',
+        title: 'Sediakan dokumen cadangan lukisan',
         subtitle: 'Semakan peraturan ST & dokumentasi teknikal',
         passThresholdPercent: 80,
         questions: [
@@ -436,6 +438,8 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
   },
   {
     id: 'C02',
+    levelId: 'T2',
+    competencyCategory: 'Core',
     code: 'CU 02',
     nossCode: 'F432-005-2:2019-C02',
     title: 'Pendawaian Satu Fasa',
@@ -448,7 +452,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C02-WA01',
         cuId: 'C02',
         code: 'WA 01',
-        title: 'Keperluan Pendawaian Satu Fasa',
+        title: 'Sediakan keperluan pendawaian',
         subtitle: 'PPE keselamatan, saiz kabel & kod warna MS IEC',
         passThresholdPercent: 80,
         questions: [
@@ -553,7 +557,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C02-WA02',
         cuId: 'C02',
         code: 'WA 02',
-        title: 'Pelaksanaan Pendawaian Satu Fasa',
+        title: 'Laksanakan pendawaian satu fasa',
         subtitle: 'Permukaan, konduit, trunking & pemasangan DB',
         passThresholdPercent: 80,
         questions: [
@@ -658,7 +662,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C02-WA03',
         cuId: 'C02',
         code: 'WA 03',
-        title: 'Pengujian & Pentauliahan',
+        title: 'Uji dan tauliah pendawaian',
         subtitle: 'Keterusan, Megger 500V, kekutuban & RCCB',
         passThresholdPercent: 80,
         questions: [
@@ -768,6 +772,8 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
   },
   {
     id: 'C03',
+    levelId: 'T2',
+    competencyCategory: 'Core',
     code: 'CU 03',
     nossCode: 'F432-005-2:2019-C03',
     title: 'Penyelenggaraan Sistem Satu Fasa',
@@ -780,7 +786,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C03-WA01',
         cuId: 'C03',
         code: 'WA 01',
-        title: 'Penyelenggaraan Rutin',
+        title: 'Penyelenggaraan rutin',
         subtitle: 'Pemeriksaan visual, suhu terminal & ujian butang T',
         passThresholdPercent: 80,
         questions: [
@@ -890,7 +896,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C03-WA02',
         cuId: 'C03',
         code: 'WA 02',
-        title: 'Penyelenggaraan Pembetulan',
+        title: 'Penyelenggaraan pembetulan (corrective)',
         subtitle: 'Diagnosa litar pintas, litar terbuka & kerosakan bumi',
         passThresholdPercent: 80,
         questions: [
@@ -1000,7 +1006,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C03-WA03',
         cuId: 'C03',
         code: 'WA 03',
-        title: 'Penyelenggaraan Pencegahan',
+        title: 'Penyelenggaraan pencegahan (preventive)',
         subtitle: 'Prosedur LOTO, jadual berkala & naik taraf keselamatan',
         passThresholdPercent: 80,
         questions: [
@@ -1110,6 +1116,8 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
   },
   {
     id: 'C04',
+    levelId: 'T2',
+    competencyCategory: 'Core',
     code: 'CU 04',
     nossCode: 'F432-005-2:2019-C04',
     title: 'Motor Satu Fasa & Kawalan Motor',
@@ -1122,7 +1130,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C04-WA01',
         cuId: 'C04',
         code: 'WA 01',
-        title: 'Keperluan Motor & Kawalan',
+        title: 'Sediakan keperluan pemasangan',
         subtitle: 'Jenis motor 1-fasa, plat nama & saiz pemula DOL',
         passThresholdPercent: 80,
         questions: [
@@ -1232,7 +1240,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C04-WA02',
         cuId: 'C04',
         code: 'WA 02',
-        title: 'Pemasangan Litar Kawalan Motor',
+        title: 'Pasang dan tamatkan motor serta kawalan motor',
         subtitle: 'Litar kawalan DOL, sesentuh pegang & terminal OLR',
         passThresholdPercent: 80,
         questions: [
@@ -1342,7 +1350,7 @@ export const COMPETENCY_UNITS: CompetencyUnit[] = [
         id: 'C04-WA03',
         cuId: 'C04',
         code: 'WA 03',
-        title: 'Pengujian & Pentauliahan Motor',
+        title: 'Uji dan tauliah kawalan motor',
         subtitle: 'Penebatan belitan, arus mula/larian & ujian trip OLR',
         passThresholdPercent: 80,
         questions: [
@@ -1726,8 +1734,8 @@ export const LEARNING_LEVELS: LearningLevel[] = [
     levelNumber: 3,
     shortLabel: 'Tahap 3',
     nossCode: 'F432-005-3:2019',
-    title: 'Pemasangan & Penyelenggaraan Elektrik Tiga Fasa',
-    subtitle: 'Papan Suis Kecil (SSB), sesalur logam, ujian urutan fasa & pemula Mara-Songsang / Star-Delta.',
+    title: 'Pemasangan dan Penyelenggaraan Elektrik Tiga Fasa',
+    subtitle: 'Lukisan & pendawaian 3-fasa, penyelenggaraan sistem, motor 3-fasa, pengujian, automasi bangunan & penyeliaan.',
     voltageSystemLabel: '415V · 50Hz · 3-FASA',
     competencyUnits: TAHAP3_COMPETENCY_UNITS,
     finalChallenge: FINAL_CHALLENGE_T3,
@@ -1736,12 +1744,23 @@ export const LEARNING_LEVELS: LearningLevel[] = [
     id: 'T4',
     levelNumber: 4,
     shortLabel: 'Tahap 4',
-    nossCode: 'F432-005-4:2019 · DKM',
-    title: 'Reka Bentuk, Penyeliaan & Kejuruteraan Sistem Elektrik',
-    subtitle: 'Faktor kuasa APFC, ACB/MSB, pengubah 11kV/415V, geganti OC/EF, PLC/VFD, Solar PV & Perundangan ST.',
-    voltageSystemLabel: '11kV / 415V · DKM TAHAP 4',
+    nossCode: 'F432-005-4:2019',
+    title: 'Pemasangan dan Penyelenggaraan Elektrik Voltan Rendah',
+    subtitle: 'MSB LV, pengubah agihan, kabel bawah tanah, talian atas, ACMV, Soft Starter, penyeliaan projek, PLC, pembumian & Motor DC (Elektif).',
+    voltageSystemLabel: '415V VOLTAN RENDAH · TAHAP 4',
     competencyUnits: TAHAP4_COMPETENCY_UNITS,
     finalChallenge: FINAL_CHALLENGE_T4,
+  },
+  {
+    id: 'T5',
+    levelNumber: 5,
+    shortLabel: 'Tahap 5',
+    nossCode: 'F432-005-5:2019',
+    title: 'Sistem Pengagihan Dan Penjanaan Tenaga Elektrik Voltan Rendah',
+    subtitle: 'Peranti perlindungan OC/EF, penjana diesel & penyegerakan, Solar PV, UPS/bateri, pengurusan operasi & tenaga, serta pemasangan penjana (Elektif).',
+    voltageSystemLabel: '415V AGIHAN & PENJANAAN · TAHAP 5',
+    competencyUnits: TAHAP5_COMPETENCY_UNITS,
+    finalChallenge: FINAL_CHALLENGE_T5,
   },
 ];
 

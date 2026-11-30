@@ -18,7 +18,13 @@ function inferSystemLabel(type: DiagramType, systemLabel?: string): string {
     case 'power_factor':
     case 'hv_substation':
     case 'plc_vfd_solar':
-      return '11kV / 415V · DKM TAHAP 4';
+    case 'overhead_line':
+    case 'acmv_control':
+    case 'soft_starter':
+    case 'dc_motor':
+    case 'diesel_genset_sync':
+    case 'ups_battery':
+      return '415V LV · TAHAP 4 / 5';
     default:
       return '240V · 50Hz · 1-FASA';
   }
@@ -847,6 +853,156 @@ function renderDiagramSvg(type: DiagramType, highlight?: string): React.ReactNod
           </text>
           <text x="199" y="184" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontFamily="JetBrains Mono">
             ATS INTERLOCK: TNB ↔ GENSET (TIADA REVERSE POWER)
+          </text>
+        </svg>
+      );
+
+    case 'overhead_line':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Sistem Talian Atas Voltan Rendah">
+          <rect x="18" y="18" width="364" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          {/* Two poles */}
+          <rect x="64" y="54" width="12" height="140" fill="#64748B" />
+          <rect x="314" y="54" width="12" height="140" fill="#64748B" />
+          {/* Stay wire */}
+          <line x1="64" y1="68" x2="28" y2="194" stroke="#94A3B8" strokeWidth="2" strokeDasharray="5 3" />
+          <text x="44" y="138" textAnchor="middle" fill="#FDE68A" fontSize="9" fontFamily="JetBrains Mono">STAY</text>
+          {/* ABC Insulated Twisted Cable */}
+          <path d="M 76 74 Q 195 102 314 74" fill="none" stroke="#F59E0B" strokeWidth="4" />
+          <path d="M 76 80 Q 195 108 314 80" fill="none" stroke="#38BDF8" strokeWidth="2.5" />
+          {/* Clearance arrow */}
+          <line x1="195" y1="96" x2="195" y2="188" stroke="#10B981" strokeWidth="1.5" strokeDasharray="4 3" />
+          <rect x="122" y="128" width="146" height="36" rx="4" fill="#1E293B" stroke="#10B981" />
+          <text x="195" y="144" textAnchor="middle" fill="#6EE7B7" fontSize="9.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            KELEGAAN JALAN: ≥ 5.5m
+          </text>
+          <text x="195" y="158" textAnchor="middle" fill="#CBD5E1" fontSize="8.5" fontFamily="JetBrains Mono">
+            KABEL ABC XLPE + PENGGANTUNG
+          </text>
+          <line x1="22" y1="194" x2="378" y2="194" stroke="#475569" strokeWidth="2" />
+        </svg>
+      );
+
+    case 'acmv_control':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Kawalan Sistem ACMV">
+          <rect x="18" y="18" width="364" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          <rect x="34" y="42" width="102" height="68" rx="6" fill="#1E293B" stroke="#38BDF8" strokeWidth="2" />
+          <text x="85" y="68" textAnchor="middle" fill="#7DD3FC" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">AHU BLOWER</text>
+          <text x="85" y="88" textAnchor="middle" fill="#CBD5E1" fontSize="9" fontFamily="JetBrains Mono">Airflow Switch</text>
+
+          <line x1="136" y1="76" x2="162" y2="76" stroke="#F59E0B" strokeWidth="2.5" />
+          <rect x="162" y="42" width="104" height="68" rx="6" fill="#1E293B" stroke="#F59E0B" strokeWidth="2" />
+          <text x="214" y="68" textAnchor="middle" fill="#FDE68A" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">PEMAMPAT</text>
+          <text x="214" y="88" textAnchor="middle" fill="#CBD5E1" fontSize="9" fontFamily="JetBrains Mono">HP / LP Cut-out</text>
+
+          <line x1="266" y1="76" x2="290" y2="76" stroke="#10B981" strokeWidth="2.5" />
+          <rect x="290" y="42" width="76" height="68" rx="6" fill="#1E293B" stroke="#10B981" strokeWidth="2" />
+          <text x="328" y="68" textAnchor="middle" fill="#6EE7B7" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">CONDENSER</text>
+          <text x="328" y="88" textAnchor="middle" fill="#CBD5E1" fontSize="9" fontFamily="JetBrains Mono">Thermostat</text>
+
+          <rect x="34" y="136" width="332" height="60" rx="6" fill="#0F172A" stroke="#334155" />
+          <text x="200" y="160" textAnchor="middle" fill="#F8FAFC" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            DIAGNOSA ACMV: INTERLOCK AHU · HP/LP SWITCH · MOTOR BLOWER
+          </text>
+          <text x="200" y="178" textAnchor="middle" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">
+            MOTOR KIPAS KONDENSER MATI → TEKANAN TINGGI (HP TRIP)
+          </text>
+        </svg>
+      );
+
+    case 'soft_starter':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Pemula Lembut (Soft Starter)">
+          <rect x="18" y="18" width="364" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          <rect x="44" y="42" width="144" height="74" rx="6" fill="#1E293B" stroke="#F59E0B" strokeWidth="2" />
+          <text x="116" y="66" textAnchor="middle" fill="#FDE68A" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">SCR / THYRISTOR</text>
+          <text x="116" y="86" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontFamily="JetBrains Mono">Kawalan Sudut Nyala</text>
+          <text x="116" y="102" textAnchor="middle" fill="#38BDF8" fontSize="9" fontFamily="JetBrains Mono">Ramp Up → Ramp Down</text>
+
+          <rect x="212" y="42" width="144" height="74" rx="6" fill="#1E293B" stroke="#10B981" strokeWidth="2" />
+          <text x="284" y="66" textAnchor="middle" fill="#6EE7B7" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">BYPASS CONTACTOR</text>
+          <text x="284" y="86" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontFamily="JetBrains Mono">Tutup Selepas Kelajuan</text>
+          <text x="284" y="102" textAnchor="middle" fill="#10B981" fontSize="9" fontFamily="JetBrains Mono">Kurang Haba SCR</text>
+
+          <polyline points="48,186 112,186 196,138 352,138" fill="none" stroke="#38BDF8" strokeWidth="3" />
+          <text x="200" y="204" textAnchor="middle" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">
+            VOLTAN NAIK BERANSUR (30%→100%) · ELAK WATER HAMMER PAM
+          </text>
+        </svg>
+      );
+
+    case 'dc_motor':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Sistem Motor Arus Terus (DC)">
+          <rect x="18" y="18" width="364" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          <circle cx="115" cy="108" r="38" fill="#1E293B" stroke="#F59E0B" strokeWidth="2.5" />
+          <text x="115" y="104" textAnchor="middle" fill="#FDE68A" fontSize="12" fontWeight="bold" fontFamily="JetBrains Mono">ARMATUR</text>
+          <text x="115" y="122" textAnchor="middle" fill="#CBD5E1" fontSize="10" fontFamily="JetBrains Mono">A1 – A2</text>
+          <rect x="70" y="98" width="12" height="20" fill="#94A3B8" />
+          <rect x="148" y="98" width="12" height="20" fill="#94A3B8" />
+
+          <rect x="206" y="64" width="144" height="84" rx="6" fill="#1E293B" stroke="#38BDF8" strokeWidth="2" />
+          <text x="278" y="88" textAnchor="middle" fill="#7DD3FC" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">MEDAN (F1 – F2)</text>
+          <text x="278" y="108" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontFamily="JetBrains Mono">Shunt / Series / Compound</text>
+          <text x="278" y="128" textAnchor="middle" fill="#EF4444" fontSize="9" fontWeight="bold" fontFamily="JetBrains Mono">ELAK MEDAN TERBUKA!</text>
+
+          <text x="200" y="200" textAnchor="middle" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">
+            KOMUTATOR + BERUS KARBON · N ∝ (V − IaRa) / Φ
+          </text>
+        </svg>
+      );
+
+    case 'diesel_genset_sync':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Penjana Diesel & Penyegerakan">
+          <rect x="18" y="18" width="364" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          <rect x="34" y="42" width="140" height="72" rx="6" fill="#1E293B" stroke="#F59E0B" strokeWidth="2" />
+          <text x="104" y="66" textAnchor="middle" fill="#FDE68A" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">GENSET 1 (AVR/GOV)</text>
+          <text x="104" y="88" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontFamily="JetBrains Mono">415V · 50.0 Hz · L1-L2-L3</text>
+
+          <rect x="226" y="42" width="140" height="72" rx="6" fill="#1E293B" stroke="#10B981" strokeWidth="2" />
+          <text x="296" y="66" textAnchor="middle" fill="#6EE7B7" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">BAS / GENSET 2</text>
+          <text x="296" y="88" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontFamily="JetBrains Mono">415V · 50.0 Hz · L1-L2-L3</text>
+
+          <circle cx="200" cy="78" r="18" fill="#0F172A" stroke="#38BDF8" strokeWidth="2" />
+          <text x="200" y="82" textAnchor="middle" fill="#7DD3FC" fontSize="9.5" fontWeight="bold" fontFamily="JetBrains Mono">SYNC</text>
+
+          <rect x="34" y="138" width="332" height="58" rx="6" fill="#0F172A" stroke="#334155" />
+          <text x="200" y="160" textAnchor="middle" fill="#F8FAFC" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            4 SYARAT PENYEGERAKAN (SYNCHRONISING):
+          </text>
+          <text x="200" y="178" textAnchor="middle" fill="#FDE68A" fontSize="9.5" fontFamily="JetBrains Mono">
+            VOLTAN SAMA · FREKUENSI SAMA · URUTAN FASA · SUDUT FASA 0°
+          </text>
+        </svg>
+      );
+
+    case 'ups_battery':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Sistem UPS & Pengecas Bateri">
+          <rect x="18" y="18" width="364" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          <rect x="34" y="54" width="90" height="56" rx="5" fill="#1E293B" stroke="#F59E0B" strokeWidth="2" />
+          <text x="79" y="78" textAnchor="middle" fill="#FDE68A" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">RECTIFIER</text>
+          <text x="79" y="96" textAnchor="middle" fill="#CBD5E1" fontSize="9" fontFamily="JetBrains Mono">AC → DC</text>
+
+          <line x1="124" y1="82" x2="154" y2="82" stroke="#38BDF8" strokeWidth="2.5" />
+          <rect x="154" y="54" width="92" height="56" rx="5" fill="#1E293B" stroke="#10B981" strokeWidth="2" />
+          <text x="200" y="78" textAnchor="middle" fill="#6EE7B7" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">INVERTER</text>
+          <text x="200" y="96" textAnchor="middle" fill="#CBD5E1" fontSize="9" fontFamily="JetBrains Mono">DC → AC Tulen</text>
+
+          <line x1="246" y1="82" x2="276" y2="82" stroke="#10B981" strokeWidth="2.5" />
+          <rect x="276" y="54" width="90" height="56" rx="5" fill="#1E293B" stroke="#38BDF8" strokeWidth="2" />
+          <text x="321" y="78" textAnchor="middle" fill="#7DD3FC" fontSize="10" fontWeight="bold" fontFamily="JetBrains Mono">STATIC SWITCH</text>
+          <text x="321" y="96" textAnchor="middle" fill="#CBD5E1" fontSize="9" fontFamily="JetBrains Mono">Beban Kritikal</text>
+
+          <line x1="139" y1="82" x2="139" y2="146" stroke="#F59E0B" strokeWidth="2" />
+          <rect x="86" y="146" width="228" height="48" rx="6" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.5" />
+          <text x="200" y="168" textAnchor="middle" fill="#FDE68A" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            BANK BATERI (FLOAT / BOOST CHARGE)
+          </text>
+          <text x="200" y="184" textAnchor="middle" fill="#94A3B8" fontSize="9" fontFamily="JetBrains Mono">
+            ONLINE DOUBLE-CONVERSION · ZERO TRANSFER TIME (0 ms)
           </text>
         </svg>
       );

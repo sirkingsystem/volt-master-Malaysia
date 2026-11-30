@@ -18,13 +18,13 @@ export const BLUEPRINT_LIMITS = {
   selfieMinLength: 50,
   selfieMaxLength: 60000,
   selfiePattern: /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/,
-  maxTopicsCount: 37,
-  maxCUsCount: 12,
-  maxTotalScore: 300000,
-  maxFinalScore: 30000,
+  maxTopicsCount: 94,
+  maxCUsCount: 29,
+  maxTotalScore: 1000000,
+  maxFinalScore: 40000,
 } as const;
 
-export type LevelId = 'T2' | 'T3' | 'T4';
+export type LevelId = 'T2' | 'T3' | 'T4' | 'T5';
 
 export type DiagramType =
   | 'schematic_symbols'
@@ -44,7 +44,13 @@ export type DiagramType =
   | 'forward_reverse'
   | 'power_factor'
   | 'hv_substation'
-  | 'plc_vfd_solar';
+  | 'plc_vfd_solar'
+  | 'overhead_line'
+  | 'acmv_control'
+  | 'soft_starter'
+  | 'dc_motor'
+  | 'diesel_genset_sync'
+  | 'ups_battery';
 
 export interface QuizQuestion {
   id: string;
@@ -73,6 +79,7 @@ export interface WorkActivity {
 export interface CompetencyUnit {
   id: string;
   levelId?: LevelId;
+  competencyCategory?: 'Core' | 'Elektif';
   code: string;
   nossCode: string;
   title: string;
@@ -84,7 +91,7 @@ export interface CompetencyUnit {
 
 export interface LearningLevel {
   id: LevelId;
-  levelNumber: 2 | 3 | 4;
+  levelNumber: 2 | 3 | 4 | 5;
   shortLabel: string;
   nossCode: string;
   title: string;

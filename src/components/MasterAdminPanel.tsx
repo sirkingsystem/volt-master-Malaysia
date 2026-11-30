@@ -4,9 +4,11 @@ import {
   Building2,
   CheckCircle2,
   Crown,
+  Database,
   LogOut,
   Plus,
   RotateCcw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -31,6 +33,7 @@ import {
   MASTER_ADMIN_EMAIL,
   PlayerPublicProfile,
 } from '../types/game';
+import { JPK_MALAYSIA_COLLEGES, slugifyCollegeId } from '../data/jpkColleges';
 import { sound } from '../lib/sound';
 
 interface MasterAdminPanelProps {
@@ -50,23 +53,6 @@ type ActionTarget =
   | { kind: 'reset_college'; collegeId: string; collegeName: string; count: number }
   | { kind: 'reset_all'; count: number };
 
-const STARTER_COLLEGES: Array<{ id: string; name: string }> = [
-  { id: 'ikbn-peretak', name: 'IKBN Peretak' },
-  { id: 'ilp-kuala-langat', name: 'ILP Kuala Langat' },
-  { id: 'kv-shah-alam', name: 'Kolej Vokasional Shah Alam' },
-  { id: 'adtec-melaka', name: 'ADTEC Melaka' },
-];
-
-function slugifyCollegeId(name: string): string {
-  const base = name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48);
-  return base || `kolej-${Date.now()}`;
-}
-
 export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
   adminId,
   firebaseAdminUid,
@@ -81,6 +67,7 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
 
   // Colleges state
   const [newCollegeName, setNewCollegeName] = useState<string>('');
+  const [collegeListSearch, setCollegeListSearch] = useState<string>('');
   const [collegeFormError, setCollegeFormError] = useState<string>('');
   const [savingCollege, setSavingCollege] = useState<boolean>(false);
 
@@ -89,6 +76,42 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
   const [pendingAction, setPendingAction] = useState<ActionTarget | null>(null);
   const [processingAction, setProcessingAction] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
+
+  // Merge Firestore colleges with any JPK/manual colleges present in trainee profiles
+  const recordColleges = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; count: number }>();
+
+    colleges.forEach((c) => {
+      map.set(c.id, { id: c.id, name: c.name, count: 0 });
+    });
+
+    players.forEach((p) => {
+      const cid = p.collegeId || 'umum';
+      const cname = p.collegeName || p.cohort || cid;
+      const existing = map.get(cid);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(cid, { id: cid, name: cname, count: 1 });
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.name.localeCompare(b.name);
+    });
+  }, [colleges, players]);
+
+  const collegesWithPlayers = useMemo(
+    () => recordColleges.filter((c) => c.count > 0),
+    [recordColleges]
+  );
+
+  const filteredManagedColleges = useMemo(() => {
+    const q = collegeListSearch.trim().toLowerCase();
+    if (!q) return colleges;
+    return colleges.filter((c) => c.name.toLowerCase().includes(q) || c.id.includes(q));
+  }, [colleges, collegeListSearch]);
 
   const filteredPlayers = useMemo(() => {
     const list =
@@ -130,7 +153,9 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
 
     const baseId = slugifyCollegeId(name);
     const exists = colleges.some((c) => c.id === baseId);
-    const collegeId = exists ? `${baseId}-${Math.floor(100 + Math.random() * 900)}` : baseId;
+    const collegeId = exists
+      ? `${baseId.slice(0, 56)}-${Math.floor(100 + Math.random() * 900)}`
+      : baseId;
 
     setSavingCollege(true);
     try {
@@ -153,19 +178,28 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
     }
   };
 
-  const handleSeedStarterColleges = async (): Promise<void> => {
+  const handleSeedAllJpkColleges = async (): Promise<void> => {
     if (!hasFirebaseAdminAccess || !firebaseAdminUid) {
       setCollegeFormError(
         `Sila sahkan akaun Google pentadbir (${MASTER_ADMIN_EMAIL}) terlebih dahulu.`
       );
       return;
     }
+
+    const existingIds = new Set(colleges.map((c) => c.id));
+    const missing = JPK_MALAYSIA_COLLEGES.filter((item) => !existingIds.has(item.id));
+    if (missing.length === 0) {
+      setStatusMessage('Semua senarai kolej JPK Malaysia telah pun wujud dalam pangkalan data.');
+      return;
+    }
+
     setSavingCollege(true);
     setCollegeFormError('');
     try {
-      const batch = writeBatch(db);
-      STARTER_COLLEGES.forEach((item) => {
-        if (!colleges.some((c) => c.id === item.id)) {
+      for (let i = 0; i < missing.length; i += 400) {
+        const chunk = missing.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach((item) => {
           batch.set(doc(db, 'colleges', item.id), {
             id: item.id,
             name: item.name,
@@ -175,11 +209,13 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-        }
-      });
-      await batch.commit();
+        });
+        await batch.commit();
+      }
       sound.playVictory();
-      setStatusMessage('Senarai kolej contoh telah berjaya dimuatkan.');
+      setStatusMessage(
+        `${missing.length} kolej berdaftar JPK seluruh Malaysia berjaya disimpan ke pangkalan data.`
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'colleges');
     } finally {
@@ -194,7 +230,7 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
       if (selectedRecordCollegeId === college.id) {
         setSelectedRecordCollegeId('ALL');
       }
-      setStatusMessage(`Kolej "${college.name}" telah dipadam.`);
+      setStatusMessage(`Kolej "${college.name}" telah dipadam daripada senarai admin.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `colleges/${college.id}`);
     }
@@ -308,7 +344,8 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
   const selectedCollegeName =
     selectedRecordCollegeId === 'ALL'
       ? 'Semua Kolej'
-      : colleges.find((c) => c.id === selectedRecordCollegeId)?.name || selectedRecordCollegeId;
+      : recordColleges.find((c) => c.id === selectedRecordCollegeId)?.name ||
+        selectedRecordCollegeId;
 
   return (
     <div className="min-h-screen bg-[#090E1A] text-slate-100 flex flex-col">
@@ -400,7 +437,7 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Senarai Kolej ({colleges.length})
+            Senarai Kolej ({colleges.length} Tersimpan · {JPK_MALAYSIA_COLLEGES.length} JPK)
           </button>
         </div>
 
@@ -454,42 +491,65 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
               </div>
             </div>
 
-            {/* College Filter Tabs */}
-            <div className="flex flex-wrap gap-1.5 p-1.5 bg-[#090E1A] border border-slate-800 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setSelectedRecordCollegeId('ALL')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  selectedRecordCollegeId === 'ALL'
-                    ? 'bg-slate-800 text-amber-400'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Semua Kolej ({players.length})
-              </button>
-              {colleges.map((c) => {
-                const count = players.filter((p) => p.collegeId === c.id).length;
-                return (
+            {/* College Filter Dropdown + Quick Chips for Colleges with Active Trainees */}
+            <div className="space-y-3 bg-[#090E1A] border border-slate-800 rounded-xl p-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <label
+                  htmlFor="adminRecordCollegeSelect"
+                  className="text-xs font-semibold text-slate-400 shrink-0"
+                >
+                  Tapis Kolej:
+                </label>
+                <select
+                  id="adminRecordCollegeSelect"
+                  value={selectedRecordCollegeId}
+                  onChange={(e) => setSelectedRecordCollegeId(e.target.value)}
+                  className="w-full sm:max-w-md px-3 py-2 rounded-lg bg-[#0C1322] border border-slate-700 text-xs font-medium text-slate-100 focus:outline-none focus:border-amber-400"
+                >
+                  <option value="ALL">Semua Kolej ({players.length} Pelatih)</option>
+                  {recordColleges.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.count} Pelatih)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {collegesWithPlayers.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
                   <button
-                    key={c.id}
                     type="button"
-                    onClick={() => setSelectedRecordCollegeId(c.id)}
+                    onClick={() => setSelectedRecordCollegeId('ALL')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      selectedRecordCollegeId === c.id
+                      selectedRecordCollegeId === 'ALL'
                         ? 'bg-slate-800 text-amber-400'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {c.name} ({count})
+                    Semua Kolej ({players.length})
                   </button>
-                );
-              })}
+                  {collegesWithPlayers.slice(0, 12).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSelectedRecordCollegeId(c.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        selectedRecordCollegeId === c.id
+                          ? 'bg-slate-800 text-amber-400'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {c.name} ({c.count})
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* College Summary Stats */}
             <div className="grid grid-cols-3 gap-3 bg-[#0C1322] border border-slate-800 rounded-xl p-3.5">
               <div>
-                <div className="text-[11px] text-slate-400">Pelatih ({selectedCollegeName})</div>
+                <div className="text-[11px] text-slate-400 truncate">Pelatih ({selectedCollegeName})</div>
                 <div className="font-mono-tech text-lg font-bold text-slate-100 tabular-nums">
                   {collegeStats.total}
                 </div>
@@ -556,7 +616,8 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
                           {player.totalScore.toLocaleString()}
                         </div>
                         <div className="font-mono-tech text-[10px] text-slate-400 tabular-nums">
-                          {player.completedCUsCount}/12 CU · {player.completedTopicsCount}/37 Tajuk
+                          {player.completedCUsCount}/{BLUEPRINT_LIMITS.maxCUsCount} CU ·{' '}
+                          {player.completedTopicsCount}/{BLUEPRINT_LIMITS.maxTopicsCount} Tajuk
                           {player.completedLevels && player.completedLevels.length > 0
                             ? ` · ${player.completedLevels.join('+')}`
                             : player.finalCompleted
@@ -595,40 +656,42 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
         {activeTab === 'colleges' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <section className="lg:col-span-5 bg-[#111827] border border-slate-800 rounded-2xl p-5 md:p-6 space-y-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold">
-                    <Building2 className="w-4 h-4" />
-                    <span>Tetapan Senarai Kolej</span>
-                  </div>
-                  <h2 className="text-lg font-bold text-slate-50 mt-0.5">
-                    Daftar Nama Kolej Baharu
-                  </h2>
+              <div>
+                <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold">
+                  <Building2 className="w-4 h-4" />
+                  <span>Tetapan Senarai Kolej JPK</span>
                 </div>
-
-                {colleges.length === 0 && (
-                  <button
-                    type="button"
-                    disabled={savingCollege || !hasFirebaseAdminAccess}
-                    onClick={() => void handleSeedStarterColleges()}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Muat Kolej Contoh
-                  </button>
-                )}
+                <h2 className="text-lg font-bold text-slate-50 mt-0.5">
+                  Daftar Kolej Tambahan atau Import JPK
+                </h2>
+                <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                  Direktori terbina dalam sudah merangkumi <strong>{JPK_MALAYSIA_COLLEGES.length} kolej berdaftar JPK seluruh Malaysia</strong> (ILP, ADTEC, JMTI, IKBN/IKTBN, 86 Kolej Vokasional, IKM/KKTM/GIATMARA, Kolej Komuniti, Politeknik, ABM &amp; Pusat Bertauliah Negeri/Swasta), dan pelatih juga boleh memasukkan nama kolej secara manual.
+                </p>
               </div>
+
+              <button
+                type="button"
+                disabled={savingCollege || !hasFirebaseAdminAccess}
+                onClick={() => void handleSeedAllJpkColleges()}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 hover:bg-amber-500/25 disabled:opacity-40 text-xs font-bold text-amber-300 transition-colors"
+              >
+                <Database className="w-4 h-4" />
+                {savingCollege
+                  ? 'Memuatkan Senarai JPK...'
+                  : `Simpan Semua ${JPK_MALAYSIA_COLLEGES.length} Kolej JPK ke Firestore`}
+              </button>
 
               <form onSubmit={(e) => void handleCreateCollege(e)} className="space-y-3.5 bg-[#0C1322] border border-slate-800 rounded-xl p-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Nama Kolej / Pusat Bertauliah
+                    Tambah Nama Kolej / Pusat Bertauliah Tersuai
                   </label>
                   <input
                     type="text"
                     required
                     value={newCollegeName}
                     onChange={(e) => setNewCollegeName(e.target.value)}
-                    placeholder="Contoh: IKBN Peretak / KV Shah Alam"
+                    placeholder="Contoh: Pusat Latihan Kemahiran Khas"
                     className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-amber-400"
                   />
                 </div>
@@ -648,39 +711,60 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
               </form>
             </section>
 
-            <section className="lg:col-span-7 bg-[#111827] border border-slate-800 rounded-2xl p-5 md:p-6 space-y-3">
-              <h2 className="text-lg font-bold text-slate-50">
-                Senarai Kolej Aktif
-              </h2>
+            <section className="lg:col-span-7 bg-[#111827] border border-slate-800 rounded-2xl p-5 md:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-lg font-bold text-slate-50">
+                  Kolej Tersimpan di Pangkalan Data ({colleges.length})
+                </h2>
+
+                {colleges.length > 0 && (
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={collegeListSearch}
+                      onChange={(e) => setCollegeListSearch(e.target.value)}
+                      placeholder="Cari dalam senarai tersimpan..."
+                      className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#090E1A] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                )}
+              </div>
 
               {colleges.length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-8 border border-dashed border-slate-800 rounded-xl">
-                  Tiada kolej didaftarkan lagi.
+                  Tiada kolej tersuai disimpan dalam Firestore lagi (direktori terbina dalam {JPK_MALAYSIA_COLLEGES.length} kolej JPK dan mod manual sudah aktif untuk pelatih).
+                </p>
+              ) : filteredManagedColleges.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-8 border border-dashed border-slate-800 rounded-xl">
+                  Tiada kolej padan dengan carian "{collegeListSearch}".
                 </p>
               ) : (
-                colleges.map((college) => (
-                  <div
-                    key={college.id}
-                    className="p-4 rounded-xl bg-[#0C1322] border border-slate-800 flex items-center justify-between gap-3"
-                  >
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-100">{college.name}</h3>
-                      <div className="text-[11px] text-slate-400 font-mono-tech">
-                        {players.filter((p) => p.collegeId === college.id).length} Pelatih Berdaftar
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!hasFirebaseAdminAccess}
-                      onClick={() => void handleDeleteCollege(college)}
-                      title="Padam kolej"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-red-900/60 disabled:opacity-40 text-xs font-medium text-slate-300 hover:text-red-300"
+                <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+                  {filteredManagedColleges.map((college) => (
+                    <div
+                      key={college.id}
+                      className="p-3.5 rounded-xl bg-[#0C1322] border border-slate-800 flex items-center justify-between gap-3"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Padam</span>
-                    </button>
-                  </div>
-                ))
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-slate-100 truncate">{college.name}</h3>
+                        <div className="text-[11px] text-slate-400 font-mono-tech">
+                          {players.filter((p) => p.collegeId === college.id).length} Pelatih Berdaftar
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!hasFirebaseAdminAccess}
+                        onClick={() => void handleDeleteCollege(college)}
+                        title="Padam kolej"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-red-900/60 disabled:opacity-40 text-xs font-medium text-slate-300 hover:text-red-300 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Padam</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
               )}
             </section>
           </div>

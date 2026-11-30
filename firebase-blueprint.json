@@ -73,7 +73,7 @@
     },
     "PlayerPublicProfile": {
       "title": "PlayerPublicProfile",
-      "description": "Public game profile and real-time leaderboard progression for a registered VoltMaster (Tahap 2, 3 & 4) trainee with live camera selfie verification and college separation.",
+      "description": "Public game profile and real-time leaderboard progression for a registered VoltMaster (Tahap 2, 3, 4 & 5) trainee with live camera selfie verification and college separation.",
       "type": "object",
       "properties": {
         "uid": {
@@ -96,13 +96,13 @@
         },
         "collegeId": {
           "type": "string",
-          "description": "ID of selected college.",
+          "description": "Slug ID of selected or manually entered JPK college.",
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "collegeName": {
           "type": "string",
-          "description": "Name of selected college.",
+          "description": "Name of selected JPK college or manually entered training centre.",
           "minLength": 2,
           "maxLength": 80
         },
@@ -131,15 +131,15 @@
         },
         "totalScore": {
           "type": "integer",
-          "description": "Cumulative leaderboard score across Tahap 2, Tahap 3, and Tahap 4 Work Activities and Final Challenges."
+          "description": "Cumulative leaderboard score across Tahap 2, 3, 4, and 5 Work Activities and Final Challenges."
         },
         "completedTopicsCount": {
           "type": "integer",
-          "description": "Number of unique Work Activities (tajuk) passed across Tahap 2, 3, and 4 (max 37)."
+          "description": "Number of unique Work Activities (tajuk) passed across Tahap 2-5 (max 94)."
         },
         "completedCUsCount": {
           "type": "integer",
-          "description": "Number of Competency Units fully completed across Tahap 2, 3, and 4 (max 12)."
+          "description": "Number of Competency Units fully completed across Tahap 2-5 (max 29)."
         },
         "finalCompleted": {
           "type": "boolean",
@@ -155,15 +155,15 @@
         },
         "completedTopics": {
           "type": "array",
-          "description": "List of passed Work Activity IDs across all levels (max 37)."
+          "description": "List of passed Work Activity IDs across all levels (max 94)."
         },
         "completedCUs": {
           "type": "array",
-          "description": "List of fully completed CU IDs across all levels (max 12)."
+          "description": "List of fully completed CU IDs across all levels (max 29)."
         },
         "completedLevels": {
           "type": "array",
-          "description": "Optional list of completed NOSS level IDs (e.g. T2, T3, T4, max 3)."
+          "description": "Optional list of completed NOSS level IDs (T2, T3, T4, T5, max 4)."
         },
         "createdAt": {
           "type": "string",

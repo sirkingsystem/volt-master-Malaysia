@@ -160,23 +160,23 @@ service cloud.firestore {
         data.selfieVerified == true &&
         data.totalScore is int &&
         data.totalScore >= 0 &&
-        data.totalScore <= 300000 &&
+        data.totalScore <= 1000000 &&
         data.completedTopicsCount is int &&
         data.completedTopicsCount >= 0 &&
-        data.completedTopicsCount <= 37 &&
+        data.completedTopicsCount <= 100 &&
         data.completedCUsCount is int &&
         data.completedCUsCount >= 0 &&
-        data.completedCUsCount <= 12 &&
+        data.completedCUsCount <= 35 &&
         data.finalCompleted is bool &&
         data.finalScore is int &&
         data.finalScore >= 0 &&
-        data.finalScore <= 30000 &&
+        data.finalScore <= 40000 &&
         data.bestStreak is int &&
         data.bestStreak >= 0 &&
         data.bestStreak <= 100 &&
-        isValidStringList(data.completedTopics, 37) &&
-        isValidStringList(data.completedCUs, 12) &&
-        (!('completedLevels' in data) || isValidStringList(data.completedLevels, 3)) &&
+        isValidStringList(data.completedTopics, 100) &&
+        isValidStringList(data.completedCUs, 35) &&
+        (!('completedLevels' in data) || isValidStringList(data.completedLevels, 4)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -357,8 +357,7 @@ service cloud.firestore {
         incoming().completedTopics.size() == 0 &&
         incoming().completedCUs.size() == 0 &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/colleges/$(incoming().collegeId));
+        incoming().updatedAt == request.time;
 
       allow update: if (
         isVerifiedUser() &&

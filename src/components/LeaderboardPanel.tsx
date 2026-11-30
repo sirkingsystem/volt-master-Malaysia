@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Building2, CheckCircle2, Crown, Medal, Trophy, Users } from 'lucide-react';
-import { College, PlayerPublicProfile } from '../types/game';
+import { BLUEPRINT_LIMITS, College, PlayerPublicProfile } from '../types/game';
 
 interface LeaderboardPanelProps {
   players: PlayerPublicProfile[];
@@ -23,6 +23,32 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
       setCollegeFilter(myCollegeId);
     }
   }, [myCollegeId]);
+
+  const mergedColleges = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; count: number }>();
+
+    colleges.forEach((c) => {
+      if (c.id && c.name) {
+        map.set(c.id, { id: c.id, name: c.name, count: 0 });
+      }
+    });
+
+    players.forEach((p) => {
+      const cid = p.collegeId || 'umum';
+      const cname = p.collegeName || p.cohort || cid;
+      const existing = map.get(cid);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(cid, { id: cid, name: cname, count: 1 });
+      }
+    });
+
+    const all = Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+    const withPlayers = all.filter((c) => c.count > 0);
+    const emptyColleges = all.filter((c) => c.count === 0);
+    return { withPlayers, emptyColleges };
+  }, [colleges, players]);
 
   const collegeFilteredPlayers = useMemo(() => {
     if (collegeFilter === 'ALL') return players;
@@ -83,12 +109,25 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
           onChange={(e) => setCollegeFilter(e.target.value)}
           className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-xs font-medium text-slate-100 focus:outline-none focus:border-amber-400"
         >
-          {colleges.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} ({players.filter((p) => p.collegeId === c.id).length} Pelatih)
-            </option>
-          ))}
+          {mergedColleges.withPlayers.length > 0 && (
+            <optgroup label="Kolej Mempunyai Pelatih">
+              {mergedColleges.withPlayers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.count} Pelatih)
+                </option>
+              ))}
+            </optgroup>
+          )}
           <option value="ALL">Semua Kolej ({players.length} Pelatih)</option>
+          {mergedColleges.emptyColleges.length > 0 && (
+            <optgroup label="Kolej Berdaftar Lain (0 Pelatih)">
+              {mergedColleges.emptyColleges.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} (0 Pelatih)
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </div>
 
@@ -143,7 +182,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
             <Award className="w-7 h-7 text-slate-600 mx-auto" />
             <p className="text-xs text-slate-400 leading-relaxed">
               {tab === 'completed'
-                ? 'Belum ada peserta bagi kolej ini yang menamatkan mana-mana Cabaran Akhir Tahap 2, 3 atau 4.'
+                ? 'Belum ada peserta bagi kolej ini yang menamatkan mana-mana Cabaran Akhir Tahap 2, 3, 4 atau 5.'
                 : 'Belum ada peserta berdaftar bagi pilihan kolej ini.'}
             </p>
           </div>
@@ -196,7 +235,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
                     <span className="truncate">{player.collegeName || player.cohort}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-tech shrink-0">
-                      {player.completedCUsCount}/12 CU
+                      {player.completedCUsCount}/{BLUEPRINT_LIMITS.maxCUsCount} CU
                     </span>
                   </div>
                   {(player.className || player.instructorName) && (
