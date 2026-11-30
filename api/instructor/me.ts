@@ -1,11 +1,11 @@
-import { handleInstructorMe } from '../_lib/authCore';
+import { handleInstructorMe } from '../_lib/authCore.js';
 import {
   getAuthHeader,
   methodNotAllowed,
   sendJson,
   VercelLikeRequest,
   VercelLikeResponse,
-} from '../_lib/vercelHttp';
+} from '../_lib/vercelHttp.js';
 
 export default function handler(
   req: VercelLikeRequest,

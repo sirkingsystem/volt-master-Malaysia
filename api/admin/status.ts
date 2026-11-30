@@ -1,10 +1,10 @@
-import { handleAdminStatus } from '../_lib/authCore';
+import { handleAdminStatus } from '../_lib/authCore.js';
 import {
   methodNotAllowed,
   sendJson,
   VercelLikeRequest,
   VercelLikeResponse,
-} from '../_lib/vercelHttp';
+} from '../_lib/vercelHttp.js';
 
 export default async function handler(
   req: VercelLikeRequest,
