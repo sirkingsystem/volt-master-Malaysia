@@ -1,31 +1,35 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Camera, CheckCircle2, RefreshCw, ShieldCheck, AlertCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Camera, CheckCircle2, RefreshCw, ShieldCheck, AlertCircle, Building2 } from 'lucide-react';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { sound } from '../lib/sound';
-import { BLUEPRINT_LIMITS } from '../types/game';
+import { BLUEPRINT_LIMITS, College } from '../types/game';
 
 interface LiveSelfieRegistrationProps {
   user: User;
+  colleges: College[];
+  isMasterAdmin: boolean;
+  onOpenAdmin: () => void;
   onRegistered: () => void;
   onCancelSignOut: () => void;
 }
 
-const COHORT_SUGGESTIONS = [
-  'Bengkel Elektrik Tahap 2A',
-  'Bengkel Elektrik Tahap 2B',
-  'IKBN / ILP Elektrik',
-  'Kolej Vokasional',
-];
-
 export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
   user,
+  colleges,
+  isMasterAdmin,
+  onOpenAdmin,
   onRegistered,
   onCancelSignOut,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+
+  const activeColleges = useMemo(
+    () => colleges.filter((c) => c.active && c.instructors.length > 0),
+    [colleges]
+  );
 
   const [cameraStatus, setCameraStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [cameraError, setCameraError] = useState<string>('');
@@ -33,9 +37,30 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
   const [displayName, setDisplayName] = useState<string>(
     (user.displayName || '').slice(0, BLUEPRINT_LIMITS.displayNameMaxLength)
   );
-  const [cohort, setCohort] = useState<string>('Bengkel Elektrik Tahap 2A');
+  const [selectedCollegeId, setSelectedCollegeId] = useState<string>('');
+  const [selectedInstructor, setSelectedInstructor] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
+
+  // Auto-select first active college and its first instructor when colleges load
+  useEffect(() => {
+    if (activeColleges.length > 0 && !activeColleges.some((c) => c.id === selectedCollegeId)) {
+      const first = activeColleges[0];
+      setSelectedCollegeId(first.id);
+      setSelectedInstructor(first.instructors[0] || '');
+    }
+  }, [activeColleges, selectedCollegeId]);
+
+  const selectedCollege = useMemo(
+    () => activeColleges.find((c) => c.id === selectedCollegeId) || null,
+    [activeColleges, selectedCollegeId]
+  );
+
+  useEffect(() => {
+    if (selectedCollege && !selectedCollege.instructors.includes(selectedInstructor)) {
+      setSelectedInstructor(selectedCollege.instructors[0] || '');
+    }
+  }, [selectedCollege, selectedInstructor]);
 
   const stopStream = (): void => {
     if (streamRef.current) {
@@ -116,7 +141,6 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
     const sx = (vw - minSide) / 2;
     const sy = (vh - minSide) / 2;
 
-    // Mirror horizontally to match preview
     ctx.translate(size, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, sx, sy, minSide, minSide, 0, 0, size, size);
@@ -148,8 +172,6 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
     setFormError('');
 
     const trimmedName = displayName.trim();
-    const trimmedCohort = cohort.trim();
-
     if (
       trimmedName.length < BLUEPRINT_LIMITS.displayNameMinLength ||
       trimmedName.length > BLUEPRINT_LIMITS.displayNameMaxLength
@@ -160,13 +182,13 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
       return;
     }
 
-    if (
-      trimmedCohort.length < BLUEPRINT_LIMITS.cohortMinLength ||
-      trimmedCohort.length > BLUEPRINT_LIMITS.cohortMaxLength
-    ) {
-      setFormError(
-        `Nama bengkel/kumpulan mestilah antara ${BLUEPRINT_LIMITS.cohortMinLength} hingga ${BLUEPRINT_LIMITS.cohortMaxLength} aksara.`
-      );
+    if (!selectedCollege) {
+      setFormError('Sila pilih nama kolej yang diduduki.');
+      return;
+    }
+
+    if (!selectedInstructor) {
+      setFormError('Sila pilih nama pengajar anda di kolej tersebut.');
       return;
     }
 
@@ -174,6 +196,11 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
       setFormError('Anda wajib mengambil swafoto langsung melalui kamera sebelum mendaftar.');
       return;
     }
+
+    const cohortLabel = `${selectedCollege.name} · ${selectedInstructor}`.slice(
+      0,
+      BLUEPRINT_LIMITS.cohortMaxLength
+    );
 
     setSubmitting(true);
     try {
@@ -184,7 +211,10 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
       batch.set(playerRef, {
         uid: user.uid,
         displayName: trimmedName,
-        cohort: trimmedCohort,
+        cohort: cohortLabel,
+        collegeId: selectedCollege.id,
+        collegeName: selectedCollege.name,
+        instructorName: selectedInstructor,
         selfieDataUrl: capturedDataUrl,
         selfieVerified: true,
         totalScore: 0,
@@ -231,7 +261,6 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
             </p>
           </div>
 
-          {/* Square Viewfinder */}
           <div className="relative aspect-square w-full max-w-[280px] mx-auto rounded-xl overflow-hidden bg-slate-950 border-2 border-slate-700/80 flex items-center justify-center">
             {capturedDataUrl ? (
               <img
@@ -278,7 +307,6 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
             )}
           </div>
 
-          {/* Camera Action */}
           <div className="flex items-center justify-center gap-3">
             {!capturedDataUrl ? (
               <button
@@ -303,83 +331,112 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
           </div>
         </div>
 
-        {/* Right: Registration Details */}
+        {/* Right: Registration & College Selection */}
         <form onSubmit={(e) => void handleSubmit(e)} className="md:col-span-6 p-6 flex flex-col justify-between gap-6">
           <div className="space-y-5">
             <div>
-              <span className="text-xs text-slate-400">NOSS F432-005-2 · Pendaftaran Peserta</span>
+              <span className="text-xs text-slate-400">NOSS F432-005-2 · Pendaftaran Pelatih</span>
               <h1 className="text-2xl font-bold text-slate-50 mt-1 text-balance">
-                Lengkapkan Profil Juruelektrik
+                Pilih Kolej & Lengkapkan Profil
               </h1>
             </div>
 
-            <div className="space-y-4">
-              <div>
-                <label htmlFor="displayName" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Nama Penuh / Nama Paparan
-                </label>
-                <input
-                  id="displayName"
-                  type="text"
-                  required
-                  minLength={BLUEPRINT_LIMITS.displayNameMinLength}
-                  maxLength={BLUEPRINT_LIMITS.displayNameMaxLength}
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Contoh: Ahmad Syafiq"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#090E1A] border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-400"
-                />
+            {activeColleges.length === 0 ? (
+              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/40 space-y-3">
+                <div className="flex items-center gap-2 text-amber-300 text-xs font-bold">
+                  <Building2 className="w-4 h-4 shrink-0" />
+                  <span>Senarai Kolej Belum Ditetapkan</span>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Master Admin perlu menetapkan senarai nama kolej dan pengajar terlebih dahulu sebelum pelatih boleh mendaftar.
+                </p>
+                {isMasterAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopStream();
+                      onOpenAdmin();
+                    }}
+                    className="w-full px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
+                  >
+                    Buka Panel Master Admin untuk Setup Kolej
+                  </button>
+                )}
               </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="displayName" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Nama Penuh / Nama Paparan Pelatih
+                  </label>
+                  <input
+                    id="displayName"
+                    type="text"
+                    required
+                    minLength={BLUEPRINT_LIMITS.displayNameMinLength}
+                    maxLength={BLUEPRINT_LIMITS.displayNameMaxLength}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Contoh: Ahmad Syafiq"
+                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#090E1A] border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-400"
+                  />
+                </div>
 
-              <div>
-                <label htmlFor="cohort" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Bengkel / Institusi / Kumpulan
-                </label>
-                <input
-                  id="cohort"
-                  type="text"
-                  required
-                  minLength={BLUEPRINT_LIMITS.cohortMinLength}
-                  maxLength={BLUEPRINT_LIMITS.cohortMaxLength}
-                  value={cohort}
-                  onChange={(e) => setCohort(e.target.value)}
-                  placeholder="Contoh: Bengkel Elektrik Tahap 2A"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#090E1A] border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-400"
-                />
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {COHORT_SUGGESTIONS.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => setCohort(item)}
-                      className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
-                        cohort === item
-                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                          : 'bg-slate-800/80 text-slate-400 hover:text-slate-200'
-                      }`}
+                <div>
+                  <label htmlFor="collegeSelect" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Nama Kolej yang Diduduki
+                  </label>
+                  <select
+                    id="collegeSelect"
+                    value={selectedCollegeId}
+                    onChange={(e) => setSelectedCollegeId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#090E1A] border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-400"
+                  >
+                    {activeColleges.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedCollege && (
+                  <div>
+                    <label htmlFor="instructorSelect" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Nama Pengajar ({selectedCollege.name})
+                    </label>
+                    <select
+                      id="instructorSelect"
+                      value={selectedInstructor}
+                      onChange={(e) => setSelectedInstructor(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-[#090E1A] border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-400"
                     >
-                      {item}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-start gap-3">
-                <ShieldCheck
-                  className={`w-5 h-5 shrink-0 mt-0.5 ${
-                    capturedDataUrl ? 'text-emerald-400' : 'text-slate-500'
-                  }`}
-                />
-                <div className="text-xs leading-relaxed">
-                  <div className="font-semibold text-slate-200">
-                    {capturedDataUrl ? 'Swafoto Langsung Disahkan' : 'Menunggu Tangkapan Swafoto'}
+                      {selectedCollege.instructors.map((inst) => (
+                        <option key={inst} value={inst}>
+                          {inst}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <p className="text-slate-400 mt-0.5">
-                    Gambar profil akan dikunci secara kekal semasa pendaftaran bagi memastikan kesahihan peserta.
-                  </p>
+                )}
+
+                <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-start gap-3">
+                  <ShieldCheck
+                    className={`w-5 h-5 shrink-0 mt-0.5 ${
+                      capturedDataUrl ? 'text-emerald-400' : 'text-slate-500'
+                    }`}
+                  />
+                  <div className="text-xs leading-relaxed">
+                    <div className="font-semibold text-slate-200">
+                      {capturedDataUrl ? 'Swafoto Langsung Disahkan' : 'Menunggu Tangkapan Swafoto'}
+                    </div>
+                    <p className="text-slate-400 mt-0.5">
+                      Rekod anda akan diasingkan di bawah kolej pilihan dan gambar dikunci kekal.
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {formError && (
               <div className="p-3 rounded-lg bg-red-950/60 border border-red-500/40 text-xs text-red-200 flex items-center gap-2">
@@ -400,7 +457,7 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
 
             <button
               type="submit"
-              disabled={submitting || !capturedDataUrl}
+              disabled={submitting || !capturedDataUrl || activeColleges.length === 0}
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-sm transition-colors whitespace-nowrap shrink-0"
             >
               <CheckCircle2 className="w-4 h-4" />

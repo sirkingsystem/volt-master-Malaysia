@@ -21,9 +21,11 @@ import {
   CheckCircle2,
   ChevronRight,
   Crown,
+  KeyRound,
   Lock,
   LogOut,
   Play,
+  Settings,
   ShieldCheck,
   Volume2,
   VolumeX,
@@ -41,6 +43,10 @@ import {
 import {
   AppScreen,
   BLUEPRINT_LIMITS,
+  College,
+  InstructorSession,
+  MASTER_ADMIN_EMAIL,
+  MASTER_ADMIN_ID_DEFAULT,
   PlayerPublicProfile,
   TopicProgressRecord,
   WorkActivity,
@@ -50,6 +56,9 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiveSelfieRegistration } from './components/LiveSelfieRegistration';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { QuizArena } from './components/QuizArena';
+import { MasterAdminPanel } from './components/MasterAdminPanel';
+import { StaffLoginModal } from './components/StaffLoginModal';
+import { InstructorPanel } from './components/InstructorPanel';
 
 function MainApp() {
   const [user, setUser] = useState<User | null>(null);
@@ -57,6 +66,16 @@ function MainApp() {
   const [authError, setAuthError] = useState<string>('');
   const [signingIn, setSigningIn] = useState<boolean>(false);
 
+  // Staff sessions kept strictly in JS/React memory (never localStorage)
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminId, setAdminId] = useState<string>(MASTER_ADMIN_ID_DEFAULT);
+  const [instructorToken, setInstructorToken] = useState<string | null>(null);
+  const [instructorSession, setInstructorSession] = useState<InstructorSession | null>(null);
+  const [showStaffModal, setShowStaffModal] = useState<boolean>(false);
+  const [staffModalTab, setStaffModalTab] = useState<'admin' | 'instructor'>('admin');
+
+  const [hasAdminDoc, setHasAdminDoc] = useState<boolean>(false);
+  const [colleges, setColleges] = useState<College[]>([]);
   const [players, setPlayers] = useState<PlayerPublicProfile[]>([]);
   const [myProfile, setMyProfile] = useState<PlayerPublicProfile | null>(null);
   const [profileChecked, setProfileChecked] = useState<boolean>(false);
@@ -67,25 +86,62 @@ function MainApp() {
   const [selectedCUId, setSelectedCUId] = useState<string>('C01');
   const [muted, setMuted] = useState<boolean>(sound.isMuted());
 
+  const hasFirebaseAdminAccess = Boolean(
+    user &&
+      user.emailVerified &&
+      (user.email === MASTER_ADMIN_EMAIL || hasAdminDoc)
+  );
+
   // 1. Auth state listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setAuthReady(true);
       if (!u) {
+        setHasAdminDoc(false);
         setMyProfile(null);
         setProfileChecked(false);
         setTopicProgress({});
         setPlayers([]);
-        setScreen('TITLE');
+        setColleges([]);
+        setScreen((prev) => (prev === 'ADMIN' || prev === 'INSTRUCTOR' ? prev : 'TITLE'));
       }
     });
     return () => unsub();
   }, []);
 
-  // 2. Real-time listener for current player profile
+  // 2. Real-time listeners (Admin check, Colleges, Profile, Progress, Leaderboard)
   useEffect(() => {
     if (!authReady || !user) return;
+
+    const unsubAdmin = onSnapshot(
+      doc(db, 'admins', user.uid),
+      (snap) => {
+        setHasAdminDoc(snap.exists());
+      },
+      () => {
+        setHasAdminDoc(false);
+      }
+    );
+
+    const collegesQuery = query(
+      collection(db, 'colleges'),
+      where('active', 'in', [true, false])
+    );
+    const unsubColleges = onSnapshot(
+      collegesQuery,
+      (snap) => {
+        const list: College[] = [];
+        snap.forEach((docSnap) => {
+          list.push(docSnap.data() as College);
+        });
+        list.sort((a, b) => a.name.localeCompare(b.name));
+        setColleges(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'colleges');
+      }
+    );
 
     const playerDocPath = `players/${user.uid}`;
     const unsubProfile = onSnapshot(
@@ -123,7 +179,6 @@ function MainApp() {
       }
     );
 
-    // Real-time leaderboard subscription
     const playersQuery = query(
       collection(db, 'players'),
       where('totalScore', '>=', 0),
@@ -144,15 +199,25 @@ function MainApp() {
     );
 
     return () => {
+      unsubAdmin();
+      unsubColleges();
       unsubProfile();
       unsubProgress();
       unsubLeaderboard();
     };
   }, [authReady, user]);
 
-  // Redirect signed-in user without profile to mandatory live selfie registration
+  // Redirect signed-in trainee without profile to mandatory live selfie registration
   useEffect(() => {
-    if (authReady && user && profileChecked && !myProfile && screen !== 'SELFIE_REGISTER') {
+    if (
+      authReady &&
+      user &&
+      profileChecked &&
+      !myProfile &&
+      screen !== 'SELFIE_REGISTER' &&
+      screen !== 'ADMIN' &&
+      screen !== 'INSTRUCTOR'
+    ) {
       setScreen('SELFIE_REGISTER');
     }
   }, [authReady, user, profileChecked, myProfile, screen]);
@@ -184,9 +249,15 @@ function MainApp() {
     }
   };
 
+  const handleVerifyGoogleAdmin = async (): Promise<void> => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    await signInWithPopup(auth, provider);
+  };
+
   // Keyboard Enter/Space on Title Screen
   useEffect(() => {
-    if (screen !== 'TITLE') return;
+    if (screen !== 'TITLE' || showStaffModal) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -201,6 +272,26 @@ function MainApp() {
     sound.playClick();
     await signOut(auth);
     setScreen('TITLE');
+  };
+
+  const handleOpenAdminGate = (): void => {
+    sound.playClick();
+    if (adminToken) {
+      setScreen('ADMIN');
+      return;
+    }
+    setStaffModalTab('admin');
+    setShowStaffModal(true);
+  };
+
+  const handleOpenInstructorGate = (): void => {
+    sound.playClick();
+    if (instructorToken && instructorSession) {
+      setScreen('INSTRUCTOR');
+      return;
+    }
+    setStaffModalTab('instructor');
+    setShowStaffModal(true);
   };
 
   const handleLaunchActivity = (activity: WorkActivity): void => {
@@ -226,7 +317,6 @@ function MainApp() {
     const newPassed = Boolean(prevRec?.passed || passed);
     const newAttempts = (prevRec?.attempts || 0) + 1;
 
-    // Build updated topic progress map in memory to recalculate aggregate leaderboard totals
     const nextProgressMap: Record<string, TopicProgressRecord> = {
       ...topicProgress,
       [activity.id]: {
@@ -319,11 +409,54 @@ function MainApp() {
   const activeCU =
     COMPETENCY_UNITS.find((c) => c.id === selectedCUId) || COMPETENCY_UNITS[0];
 
+  // SCREEN: MASTER ADMIN CONSOLE
+  if (screen === 'ADMIN' && adminToken) {
+    return (
+      <MasterAdminPanel
+        adminToken={adminToken}
+        adminId={adminId}
+        firebaseAdminUid={user?.uid || null}
+        hasFirebaseAdminAccess={hasFirebaseAdminAccess}
+        colleges={colleges}
+        players={players}
+        onVerifyGoogleAdmin={handleVerifyGoogleAdmin}
+        onLogoutAdmin={() => {
+          setAdminToken(null);
+          setScreen(myProfile ? 'HUB' : 'TITLE');
+        }}
+        onBack={() => {
+          if (myProfile) {
+            setScreen('HUB');
+          } else {
+            setScreen('TITLE');
+          }
+        }}
+      />
+    );
+  }
+
+  // SCREEN: INSTRUCTOR PORTAL
+  if (screen === 'INSTRUCTOR' && instructorToken && instructorSession) {
+    return (
+      <InstructorPanel
+        session={instructorSession}
+        players={players}
+        hasFirebaseUser={Boolean(user)}
+        onConnectGoogle={handleVerifyGoogleAdmin}
+        onSignOutInstructor={() => {
+          setInstructorToken(null);
+          setInstructorSession(null);
+          setScreen(myProfile ? 'HUB' : 'TITLE');
+        }}
+        onBack={() => setScreen(myProfile ? 'HUB' : 'TITLE')}
+      />
+    );
+  }
+
   // SCREEN 1: TITLE SCREEN
   if (screen === 'TITLE') {
     return (
       <div className="relative min-h-screen bg-[#090E1A] text-slate-100 overflow-hidden flex flex-col justify-between">
-        {/* Atmospheric Key-Art Backdrop */}
         <div className="absolute inset-0">
           <img
             src={HERO_ARENA_IMAGE}
@@ -335,25 +468,40 @@ function MainApp() {
           <div className="absolute inset-0 bg-gradient-to-t from-[#090E1A] via-transparent to-[#090E1A]/70" />
         </div>
 
-        {/* Minimal Top Row */}
         <div className="relative z-10 px-6 md:px-12 pt-6 flex items-center justify-between gap-4">
           <div className="font-mono-tech text-xs text-amber-400 tracking-wide">
             NOSS F432-005-2:2019 · TAHAP 2
           </div>
-          <button
-            type="button"
-            onClick={() => setMuted(sound.toggleMute())}
-            aria-label={muted ? 'Aktifkan bunyi' : 'Senyapkan bunyi'}
-            className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70 text-slate-200 hover:border-amber-400 transition-colors"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenInstructorGate}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 hover:border-sky-400 text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-sky-400" />
+              <span>Pengajar</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenAdminGate}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-500/50 text-amber-300 text-xs font-bold hover:bg-amber-500/30 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Settings className="w-4 h-4" />
+              <span>Master Admin</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMuted(sound.toggleMute())}
+              aria-label={muted ? 'Aktifkan bunyi' : 'Senyapkan bunyi'}
+              className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70 text-slate-200 hover:border-amber-400 transition-colors"
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
-        {/* Center Hero Lockup with 35%+ calm negative space */}
         <div className="relative z-10 max-w-6xl w-full mx-auto px-6 md:px-12 py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-7 space-y-6">
-            {/* Bespoke SVG Title Lockup */}
             <svg
               viewBox="0 0 460 110"
               className="w-full max-w-md h-auto"
@@ -362,10 +510,7 @@ function MainApp() {
             >
               <g>
                 <rect x="0" y="14" width="54" height="54" rx="12" fill="#F59E0B" />
-                <path
-                  d="M 31 23 L 17 44 H 27 L 23 59 L 38 38 H 28 Z"
-                  fill="#090E1A"
-                />
+                <path d="M 31 23 L 17 44 H 27 L 23 59 L 38 38 H 28 Z" fill="#090E1A" />
                 <text
                   x="70"
                   y="44"
@@ -395,7 +540,7 @@ function MainApp() {
             </h1>
 
             <p className="text-base text-slate-300 max-w-xl leading-relaxed">
-              Lulus kesemua 13 tajuk Aktiviti Kerja merangkumi CU 01 hingga CU 04 untuk membuka Cabaran Akhir Bersepadu, serta bersaing secara sihat di papan pendahulu masa nyata.
+              Lulus kesemua 13 tajuk Aktiviti Kerja merangkumi CU 01 hingga CU 04 untuk membuka Cabaran Akhir Bersepadu, serta bersaing secara sihat di papan pendahulu mengikut kolej masing-masing.
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -460,28 +605,69 @@ function MainApp() {
               </div>
               <div className="pt-2 flex items-center gap-2 text-xs text-slate-400">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Pengesahan swafoto kamera langsung wajib semasa pendaftaran.</span>
+                <span>Pengesahan swafoto kamera langsung & pemilihan kolej wajib semasa daftar.</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Single flat control-hint line */}
         <div className="relative z-10 px-6 md:px-12 pb-6 text-xs text-slate-400 font-mono-tech">
           Tekan Enter Mula · 1–4 Pilih Jawapan · M Bunyi · Swafoto Kamera Langsung Diperlukan
         </div>
+
+        {showStaffModal && (
+          <StaffLoginModal
+            initialTab={staffModalTab}
+            onClose={() => setShowStaffModal(false)}
+            onAdminAuthenticated={(token, id) => {
+              setAdminToken(token);
+              setAdminId(id);
+              setShowStaffModal(false);
+              setScreen('ADMIN');
+            }}
+            onInstructorAuthenticated={(token, session) => {
+              setInstructorToken(token);
+              setInstructorSession(session);
+              setShowStaffModal(false);
+              setScreen('INSTRUCTOR');
+            }}
+          />
+        )}
       </div>
     );
   }
 
-  // SCREEN 2: MANDATORY LIVE CAMERA SELFIE REGISTRATION
+  // SCREEN 2: MANDATORY LIVE CAMERA SELFIE & COLLEGE REGISTRATION
   if (screen === 'SELFIE_REGISTER' && user) {
     return (
-      <LiveSelfieRegistration
-        user={user}
-        onRegistered={() => setScreen('HUB')}
-        onCancelSignOut={() => void handleSignOut()}
-      />
+      <>
+        <LiveSelfieRegistration
+          user={user}
+          colleges={colleges}
+          isMasterAdmin={hasFirebaseAdminAccess}
+          onOpenAdmin={handleOpenAdminGate}
+          onRegistered={() => setScreen('HUB')}
+          onCancelSignOut={() => void handleSignOut()}
+        />
+        {showStaffModal && (
+          <StaffLoginModal
+            initialTab={staffModalTab}
+            onClose={() => setShowStaffModal(false)}
+            onAdminAuthenticated={(token, id) => {
+              setAdminToken(token);
+              setAdminId(id);
+              setShowStaffModal(false);
+              setScreen('ADMIN');
+            }}
+            onInstructorAuthenticated={(token, session) => {
+              setInstructorToken(token);
+              setInstructorSession(session);
+              setShowStaffModal(false);
+              setScreen('INSTRUCTOR');
+            }}
+          />
+        )}
+      </>
     );
   }
 
@@ -500,11 +686,10 @@ function MainApp() {
     );
   }
 
-  // SCREEN 4: MAIN HUB (ALL CUs, WORK ACTIVITIES, FINAL CHALLENGE & REAL-TIME LEADERBOARD)
+  // SCREEN 4: MAIN HUB
   return (
     <div className="min-h-screen bg-[#090E1A] text-slate-100 flex flex-col">
-      {/* Clean 3-Zone Game Header */}
-      <header className="border-b border-slate-800 bg-[#0C1322] px-4 md:px-8 py-3.5 flex items-center justify-between gap-6">
+      <header className="border-b border-slate-800 bg-[#0C1322] px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={() => setScreen('TITLE')}
@@ -514,17 +699,36 @@ function MainApp() {
           <span>VoltMaster F432-005-2</span>
         </button>
 
-        <div className="hidden md:flex items-center gap-6 text-xs text-slate-400">
-          <span>Tahap 2 · Pendawaian Elektrik Satu Fasa</span>
+        <div className="hidden lg:flex items-center gap-4 text-xs text-slate-400">
+          <span className="truncate max-w-[220px]">
+            {myProfile?.collegeName || myProfile?.cohort || 'Tahap 2'}
+          </span>
+          {myProfile?.instructorName && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="truncate max-w-[180px]">
+                Pengajar: {myProfile.instructorName}
+              </span>
+            </>
+          )}
           <span aria-hidden="true">·</span>
           <span className="font-mono-tech text-amber-400 font-semibold tabular-nums">
             {myProfile?.completedTopicsCount || 0}/13 Tajuk Lulus
           </span>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleOpenAdminGate}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/20 border border-amber-500/50 hover:bg-amber-500/30 text-amber-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Master Admin</span>
+          </button>
+
           {myProfile && (
-            <div className="flex items-center gap-2.5 pr-2">
+            <div className="flex items-center gap-2.5 pr-1">
               <img
                 src={myProfile.selfieDataUrl}
                 alt={`Profil ${myProfile.displayName}`}
@@ -532,7 +736,7 @@ function MainApp() {
                 className="w-8 h-8 rounded-full object-cover border border-amber-400/70"
               />
               <div className="hidden sm:block text-left">
-                <div className="text-xs font-semibold text-slate-100 truncate max-w-[140px]">
+                <div className="text-xs font-semibold text-slate-100 truncate max-w-[130px]">
                   {myProfile.displayName}
                 </div>
                 <div className="font-mono-tech text-[11px] text-amber-400 tabular-nums">
@@ -562,11 +766,8 @@ function MainApp() {
         </div>
       </header>
 
-      {/* Main Hub Grid */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Competency Units & Final Challenge */}
         <div className="lg:col-span-8 space-y-6">
-          {/* Progress Summary Strip */}
           <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-[#111827] border border-slate-800 rounded-xl p-4">
               <div className="text-xs text-slate-400">Tajuk Lulus</div>
@@ -601,17 +802,14 @@ function MainApp() {
             </div>
           </section>
 
-          {/* 4 Competency Units Selector */}
           <section className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h1 className="text-xl md:text-2xl font-bold text-slate-50">
-                  Unit Kompetensi (CU 01 – CU 04)
-                </h1>
-                <p className="text-xs md:text-sm text-slate-400 mt-0.5">
-                  Pilih CU dan selesaikan semua tajuk Aktiviti Kerja (≥ 80% setiap tajuk).
-                </p>
-              </div>
+            <div>
+              <h1 className="text-xl md:text-2xl font-bold text-slate-50">
+                Unit Kompetensi (CU 01 – CU 04)
+              </h1>
+              <p className="text-xs md:text-sm text-slate-400 mt-0.5">
+                Pilih CU dan selesaikan semua tajuk Aktiviti Kerja (≥ 80% setiap tajuk).
+              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -669,7 +867,6 @@ function MainApp() {
             </div>
           </section>
 
-          {/* Active CU Work Activities List */}
           <section className="bg-[#111827] border border-slate-800 rounded-2xl p-5 md:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-800">
               <div>
@@ -745,7 +942,6 @@ function MainApp() {
             </div>
           </section>
 
-          {/* FINAL LEVEL: INTEGRATED TAHAP 2 CHALLENGE */}
           <section
             className={`rounded-2xl border p-5 md:p-6 flex flex-col sm:flex-row items-center gap-5 ${
               isFinalUnlocked
@@ -814,11 +1010,34 @@ function MainApp() {
           </section>
         </div>
 
-        {/* Right: Real-Time Leaderboard */}
         <div className="lg:col-span-4 lg:sticky lg:top-6">
-          <LeaderboardPanel players={players} currentUid={user?.uid || ''} />
+          <LeaderboardPanel
+            players={players}
+            colleges={colleges}
+            currentUid={user?.uid || ''}
+            myCollegeId={myProfile?.collegeId}
+          />
         </div>
       </main>
+
+      {showStaffModal && (
+        <StaffLoginModal
+          initialTab={staffModalTab}
+          onClose={() => setShowStaffModal(false)}
+          onAdminAuthenticated={(token, id) => {
+            setAdminToken(token);
+            setAdminId(id);
+            setShowStaffModal(false);
+            setScreen('ADMIN');
+          }}
+          onInstructorAuthenticated={(token, session) => {
+            setInstructorToken(token);
+            setInstructorSession(session);
+            setShowStaffModal(false);
+            setScreen('INSTRUCTOR');
+          }}
+        />
+      )}
     </div>
   );
 }

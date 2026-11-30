@@ -1,12 +1,20 @@
 import { Timestamp } from 'firebase/firestore';
 
+export const MASTER_ADMIN_EMAIL = 'sirkingsystem@gmail.com';
+export const MASTER_ADMIN_ID_DEFAULT = 'Master_admin';
+
 export const BLUEPRINT_LIMITS = {
   uidMaxLength: 128,
   uidPattern: /^[a-zA-Z0-9_-]+$/,
+  collegeIdMaxLength: 64,
+  collegeNameMinLength: 2,
+  collegeNameMaxLength: 80,
+  instructorNameMinLength: 2,
+  instructorNameMaxLength: 80,
   displayNameMinLength: 2,
   displayNameMaxLength: 40,
   cohortMinLength: 2,
-  cohortMaxLength: 50,
+  cohortMaxLength: 100,
   selfieMinLength: 50,
   selfieMaxLength: 60000,
   selfiePattern: /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/,
@@ -65,10 +73,39 @@ export interface CompetencyUnit {
   workActivities: WorkActivity[];
 }
 
+export interface College {
+  id: string;
+  name: string;
+  instructors: string[];
+  active: boolean;
+  createdBy: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface InstructorAccount {
+  instructorId: string;
+  instructorName: string;
+  collegeId: string;
+  collegeName: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface InstructorSession {
+  instructorId: string;
+  instructorName: string;
+  collegeId: string;
+  collegeName: string;
+}
+
 export interface PlayerPublicProfile {
   uid: string;
   displayName: string;
   cohort: string;
+  collegeId?: string;
+  collegeName?: string;
+  instructorName?: string;
   selfieDataUrl: string;
   selfieVerified: boolean;
   totalScore: number;
@@ -98,4 +135,6 @@ export type AppScreen =
   | 'TITLE'
   | 'SELFIE_REGISTER'
   | 'HUB'
-  | 'PLAYING';
+  | 'PLAYING'
+  | 'ADMIN'
+  | 'INSTRUCTOR';

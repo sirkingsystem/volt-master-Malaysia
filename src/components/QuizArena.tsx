@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -11,9 +11,33 @@ import {
   VolumeX,
   XCircle,
 } from 'lucide-react';
-import { WorkActivity } from '../types/game';
+import { QuizQuestion, WorkActivity } from '../types/game';
 import { CircuitDiagram } from './CircuitDiagram';
 import { sound } from '../lib/sound';
+
+function shuffleQuestionsOptions(questions: QuizQuestion[]): QuizQuestion[] {
+  return questions.map((q) => {
+    const indexed = q.options.map((text, idx) => ({
+      text,
+      isCorrect: idx === q.correctIndex,
+    }));
+    for (let i = indexed.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+    }
+    const newCorrectIndex = indexed.findIndex((item) => item.isCorrect);
+    return {
+      ...q,
+      options: [
+        indexed[0].text,
+        indexed[1].text,
+        indexed[2].text,
+        indexed[3].text,
+      ],
+      correctIndex: newCorrectIndex,
+    };
+  });
+}
 
 interface QuizArenaProps {
   activity: WorkActivity;
@@ -48,8 +72,12 @@ export const QuizArena: React.FC<QuizArenaProps> = ({
   const [finished, setFinished] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(sound.isMuted());
+  const [roundSeed, setRoundSeed] = useState<number>(0);
 
-  const questions = activity.questions;
+  const questions = useMemo(
+    () => shuffleQuestionsOptions(activity.questions),
+    [activity, roundSeed]
+  );
   const currentQ = questions[currentIndex];
   const isAnswered = selectedOption !== null;
 
@@ -133,6 +161,7 @@ export const QuizArena: React.FC<QuizArenaProps> = ({
 
   const handleRetry = (): void => {
     sound.playClick();
+    setRoundSeed((prev) => prev + 1);
     setCurrentIndex(0);
     setSelectedOption(null);
     setScore(0);

@@ -1,22 +1,41 @@
-import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Crown, Medal, Trophy, Users } from 'lucide-react';
-import { PlayerPublicProfile } from '../types/game';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Award, Building2, CheckCircle2, Crown, Medal, Trophy, Users } from 'lucide-react';
+import { College, PlayerPublicProfile } from '../types/game';
 
 interface LeaderboardPanelProps {
   players: PlayerPublicProfile[];
+  colleges: College[];
   currentUid: string;
+  myCollegeId?: string;
 }
 
-export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({ players, currentUid }) => {
+export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
+  players,
+  colleges,
+  currentUid,
+  myCollegeId,
+}) => {
   const [tab, setTab] = useState<'top' | 'completed'>('top');
+  const [collegeFilter, setCollegeFilter] = useState<string>(myCollegeId || 'ALL');
+
+  useEffect(() => {
+    if (myCollegeId) {
+      setCollegeFilter(myCollegeId);
+    }
+  }, [myCollegeId]);
+
+  const collegeFilteredPlayers = useMemo(() => {
+    if (collegeFilter === 'ALL') return players;
+    return players.filter((p) => (p.collegeId || 'umum') === collegeFilter);
+  }, [players, collegeFilter]);
 
   const sortedPlayers = useMemo(() => {
-    return [...players].sort((a, b) => {
+    return [...collegeFilteredPlayers].sort((a, b) => {
       if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
       if (a.finalCompleted !== b.finalCompleted) return a.finalCompleted ? -1 : 1;
       return b.completedTopicsCount - a.completedTopicsCount;
     });
-  }, [players]);
+  }, [collegeFilteredPlayers]);
 
   const completedUsers = useMemo(
     () => sortedPlayers.filter((p) => p.finalCompleted && p.completedCUsCount >= 4),
@@ -46,13 +65,37 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({ players, cur
         )}
       </div>
 
-      {/* Summary Metrics (Clean unboxed typography) */}
+      {/* College Record Separation Selector */}
+      <div className="space-y-1.5">
+        <label
+          htmlFor="leaderboardCollegeFilter"
+          className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400"
+        >
+          <Building2 className="w-3.5 h-3.5 text-amber-400" />
+          <span>Rekod Mengikut Kolej</span>
+        </label>
+        <select
+          id="leaderboardCollegeFilter"
+          value={collegeFilter}
+          onChange={(e) => setCollegeFilter(e.target.value)}
+          className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-xs font-medium text-slate-100 focus:outline-none focus:border-amber-400"
+        >
+          {colleges.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} ({players.filter((p) => p.collegeId === c.id).length} Pelatih)
+            </option>
+          ))}
+          <option value="ALL">Semua Kolej ({players.length} Pelatih)</option>
+        </select>
+      </div>
+
+      {/* Summary Metrics */}
       <div className="grid grid-cols-2 gap-3 py-2.5 border-y border-slate-800/90 text-xs">
         <div className="flex items-center gap-2 text-slate-300">
           <Users className="w-4 h-4 text-slate-400 shrink-0" />
           <span>
             <strong className="font-mono-tech text-slate-100 tabular-nums">{sortedPlayers.length}</strong>{' '}
-            Peserta Aktif
+            Peserta Kolej
           </span>
         </div>
         <div className="flex items-center gap-2 text-slate-300">
@@ -91,18 +134,18 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({ players, cur
       </div>
 
       {/* Player List */}
-      <div className="flex-1 space-y-2.5 overflow-y-auto max-h-[540px] pr-1">
+      <div className="flex-1 space-y-2.5 overflow-y-auto max-h-[500px] pr-1">
         {visibleList.length === 0 ? (
           <div className="py-10 px-4 text-center border border-dashed border-slate-800 rounded-xl space-y-2">
             <Award className="w-7 h-7 text-slate-600 mx-auto" />
             <p className="text-xs text-slate-400 leading-relaxed">
               {tab === 'completed'
-                ? 'Belum ada peserta yang menamatkan kesemua 4 CU dan Cabaran Akhir Tahap 2. Jadilah yang pertama!'
-                : 'Belum ada peserta berdaftar.'}
+                ? 'Belum ada peserta bagi kolej ini yang menamatkan kesemua 4 CU dan Cabaran Akhir Tahap 2.'
+                : 'Belum ada peserta berdaftar bagi pilihan kolej ini.'}
             </p>
           </div>
         ) : (
-          visibleList.map((player, idx) => {
+          visibleList.map((player) => {
             const rank = sortedPlayers.findIndex((p) => p.uid === player.uid) + 1;
             const isMe = player.uid === currentUid;
             return (
@@ -114,7 +157,6 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({ players, cur
                     : 'bg-[#0C1322] border-slate-800/90'
                 }`}
               >
-                {/* Rank Indicator */}
                 <div className="w-7 text-center shrink-0">
                   {rank === 1 ? (
                     <Crown className="w-5 h-5 text-amber-400 mx-auto" />
@@ -129,7 +171,6 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({ players, cur
                   )}
                 </div>
 
-                {/* Live-captured Camera Selfie Avatar */}
                 <img
                   src={player.selfieDataUrl}
                   alt={`Swafoto ${player.displayName}`}
@@ -137,7 +178,6 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({ players, cur
                   className="w-10 h-10 rounded-full object-cover border border-slate-700 shrink-0 bg-slate-900"
                 />
 
-                {/* Player Name & Progress Metadata (Zero-pill clean text) */}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <span className="text-sm font-semibold text-slate-100 truncate">
@@ -150,12 +190,17 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({ players, cur
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
-                    <span className="truncate">{player.cohort}</span>
+                    <span className="truncate">{player.collegeName || player.cohort}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-tech shrink-0">
                       {player.completedCUsCount}/4 CU
                     </span>
                   </div>
+                  {player.instructorName && (
+                    <div className="text-[10px] text-slate-500 truncate">
+                      Pengajar: {player.instructorName}
+                    </div>
+                  )}
                   {player.finalCompleted && (
                     <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 mt-0.5">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -164,7 +209,6 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({ players, cur
                   )}
                 </div>
 
-                {/* Score */}
                 <div className="text-right shrink-0">
                   <div className="font-mono-tech text-sm font-bold text-amber-400 tabular-nums">
                     {player.totalScore.toLocaleString()}

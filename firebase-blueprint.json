@@ -1,8 +1,79 @@
 {
   "entities": {
+    "College": {
+      "title": "College",
+      "description": "Training college configuration with assigned instructors managed by Master Admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Slug ID of the college.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Official college name.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "instructors": {
+          "type": "array",
+          "description": "List of instructor names assigned to this college (max 20)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether trainees can select this college during registration."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of Master Admin who created the college.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "instructors",
+        "active",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Master Admin authorization record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "adminCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "adminCode", "createdAt"]
+    },
     "PlayerPublicProfile": {
       "title": "PlayerPublicProfile",
-      "description": "Public game profile and real-time leaderboard progression for a registered F432-005-2 trainee with live camera selfie verification.",
+      "description": "Public game profile and real-time leaderboard progression for a registered F432-005-2 trainee with live camera selfie verification and college separation.",
       "type": "object",
       "properties": {
         "uid": {
@@ -19,9 +90,27 @@
         },
         "cohort": {
           "type": "string",
-          "description": "Training workshop or cohort name.",
+          "description": "Combined display label for college/cohort.",
           "minLength": 2,
-          "maxLength": 50
+          "maxLength": 100
+        },
+        "collegeId": {
+          "type": "string",
+          "description": "ID of selected college.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "collegeName": {
+          "type": "string",
+          "description": "Name of selected college.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "instructorName": {
+          "type": "string",
+          "description": "Name of assigned instructor at the college.",
+          "minLength": 2,
+          "maxLength": 80
         },
         "selfieDataUrl": {
           "type": "string",
@@ -81,6 +170,9 @@
         "uid",
         "displayName",
         "cohort",
+        "collegeId",
+        "collegeName",
+        "instructorName",
         "selfieDataUrl",
         "selfieVerified",
         "totalScore",
@@ -167,9 +259,17 @@
     }
   },
   "firestore": {
+    "/colleges/{collegeId}": {
+      "schema": { "$ref": "#/entities/College" },
+      "description": "List of training colleges and instructors managed by Master Admin."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Master Admin role assignments."
+    },
     "/players/{uid}": {
       "schema": { "$ref": "#/entities/PlayerPublicProfile" },
-      "description": "Public leaderboard and verified live-selfie profile for each registered trainee (PII excluded)."
+      "description": "Public leaderboard and verified live-selfie profile separated by college."
     },
     "/players/{uid}/private/{docId}": {
       "schema": { "$ref": "#/entities/PlayerPrivateAccount" },

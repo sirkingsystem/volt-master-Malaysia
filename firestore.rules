@@ -32,8 +32,70 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function isMasterEmail() {
+      return isVerifiedUser() && request.auth.token.email == 'sirkingsystem@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        isMasterEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     function isValidStringList(arr, maxLen) {
       return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // Validation Blueprint: College & Instructors
+    function isValidCollege(data, collegeId) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'instructors',
+          'active',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'name',
+          'instructors',
+          'active',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id is string &&
+        data.id == collegeId &&
+        isValidId(data.id) &&
+        data.id.size() <= 64 &&
+        data.name is string &&
+        data.name.size() >= 2 &&
+        data.name.size() <= 80 &&
+        data.instructors is list &&
+        data.instructors.size() >= 1 &&
+        data.instructors.size() <= 20 &&
+        data.instructors[0] is string &&
+        data.active is bool &&
+        data.createdBy is string &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Admin Role Document
+    function isValidAdminRole(data, uid) {
+      return data.keys().hasAll(['uid', 'adminCode', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'adminCode', 'createdAt']) &&
+        data.uid is string &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        data.adminCode is string &&
+        data.adminCode.size() >= 2 &&
+        data.adminCode.size() <= 40 &&
+        data.createdAt is timestamp;
     }
 
     // Validation Blueprint: Public Player Profile & Real-Time Leaderboard Entry (Zero PII)
@@ -59,6 +121,9 @@ service cloud.firestore {
           'uid',
           'displayName',
           'cohort',
+          'collegeId',
+          'collegeName',
+          'instructorName',
           'selfieDataUrl',
           'selfieVerified',
           'totalScore',
@@ -81,7 +146,10 @@ service cloud.firestore {
         data.displayName.size() <= 40 &&
         data.cohort is string &&
         data.cohort.size() >= 2 &&
-        data.cohort.size() <= 50 &&
+        data.cohort.size() <= 100 &&
+        (!('collegeId' in data) || (data.collegeId is string && isValidId(data.collegeId) && data.collegeId.size() <= 64)) &&
+        (!('collegeName' in data) || (data.collegeName is string && data.collegeName.size() >= 2 && data.collegeName.size() <= 80)) &&
+        (!('instructorName' in data) || (data.instructorName is string && data.instructorName.size() >= 2 && data.instructorName.size() <= 80)) &&
         data.selfieDataUrl is string &&
         data.selfieDataUrl.size() >= 50 &&
         data.selfieDataUrl.size() <= 60000 &&
@@ -106,6 +174,62 @@ service cloud.firestore {
         data.bestStreak <= 100 &&
         isValidStringList(data.completedTopics, 13) &&
         isValidStringList(data.completedCUs, 4) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Separate helper for Master Admin resetting another player's progress (without requiring request.auth.uid == data.uid)
+    function isValidPlayerForAdminReset(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'cohort',
+          'selfieDataUrl',
+          'selfieVerified',
+          'totalScore',
+          'completedTopicsCount',
+          'completedCUsCount',
+          'finalCompleted',
+          'finalScore',
+          'bestStreak',
+          'completedTopics',
+          'completedCUs',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'cohort',
+          'collegeId',
+          'collegeName',
+          'instructorName',
+          'selfieDataUrl',
+          'selfieVerified',
+          'totalScore',
+          'completedTopicsCount',
+          'completedCUsCount',
+          'finalCompleted',
+          'finalScore',
+          'bestStreak',
+          'completedTopics',
+          'completedCUs',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        data.totalScore == 0 &&
+        data.completedTopicsCount == 0 &&
+        data.completedCUsCount == 0 &&
+        data.finalCompleted == false &&
+        data.finalScore == 0 &&
+        data.bestStreak == 0 &&
+        data.completedTopics is list &&
+        data.completedTopics.size() == 0 &&
+        data.completedCUs is list &&
+        data.completedCUs.size() == 0 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -170,7 +294,45 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    // Public Player Profile & Real-Time Leaderboard
+    // Master Admin Role Registry
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isMasterEmail() && resource.data.uid is string;
+      allow create: if isAdmin() &&
+        isValidId(uid) &&
+        isValidAdminRole(incoming(), uid) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isMasterEmail() && isValidId(uid);
+    }
+
+    // Colleges & Instructors (Managed by Master Admin, readable by signed-in trainees)
+    match /colleges/{collegeId} {
+      allow get: if isSignedIn() && isValidId(collegeId);
+      allow list: if isSignedIn() && resource.data.active in [true, false];
+      allow create: if isAdmin() &&
+        isValidId(collegeId) &&
+        isValidCollege(incoming(), collegeId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(collegeId) &&
+        isValidCollege(incoming(), collegeId) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'instructors',
+          'active',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(collegeId);
+    }
+
+    // Public Player Profile & Real-Time Leaderboard (Separated by College)
     match /players/{uid} {
       allow get: if isSignedIn() && isValidId(uid);
       allow list: if isSignedIn() && resource.data.totalScore >= 0;
@@ -179,6 +341,7 @@ service cloud.firestore {
         isValidId(uid) &&
         isOwner(uid) &&
         isValidPlayerPublicProfile(incoming(), uid) &&
+        incoming().keys().hasAll(['collegeId', 'collegeName', 'instructorName']) &&
         incoming().totalScore == 0 &&
         incoming().completedTopicsCount == 0 &&
         incoming().completedCUsCount == 0 &&
@@ -188,9 +351,11 @@ service cloud.firestore {
         incoming().completedTopics.size() == 0 &&
         incoming().completedCUs.size() == 0 &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/colleges/$(incoming().collegeId));
 
-      allow update: if isVerifiedUser() &&
+      allow update: if (
+        isVerifiedUser() &&
         isValidId(uid) &&
         isOwner(uid) &&
         isValidPlayerPublicProfile(incoming(), uid) &&
@@ -216,12 +381,36 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName',
               'cohort',
+              'collegeId',
+              'collegeName',
+              'instructorName',
               'updatedAt'
             ])
           )
-        );
+        )
+      ) || (
+        isAdmin() &&
+        isValidId(uid) &&
+        isValidPlayerForAdminReset(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().selfieDataUrl == existing().selfieDataUrl &&
+        incoming().selfieVerified == existing().selfieVerified &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalScore',
+          'completedTopicsCount',
+          'completedCUsCount',
+          'finalCompleted',
+          'finalScore',
+          'bestStreak',
+          'completedTopics',
+          'completedCUs',
+          'updatedAt'
+        ])
+      );
 
-      allow delete: if false;
+      allow delete: if isAdmin() && isValidId(uid);
 
       // Isolated Private PII Collection
       match /private/{docId} {
@@ -235,13 +424,14 @@ service cloud.firestore {
           isValidPrivateAccount(incoming(), uid) &&
           incoming().createdAt == request.time &&
           existsAfter(/databases/$(database)/documents/players/$(uid));
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(uid) && isValidId(docId);
       }
 
       // Per-Work-Activity Progress Subcollection (Master Gate)
       match /topicProgress/{topicId} {
-        allow get: if isSignedIn() && isValidId(uid) && isValidId(topicId) && isOwner(uid);
-        allow list: if isSignedIn() && isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(topicId) && (isOwner(uid) || isAdmin());
+        allow list: if isSignedIn() && (isOwner(uid) || isMasterEmail()) && resource.data.uid == uid;
         allow create: if isVerifiedUser() &&
           isValidId(uid) &&
           isValidId(topicId) &&
@@ -268,7 +458,7 @@ service cloud.firestore {
             'updatedAt'
           ]) &&
           exists(/databases/$(database)/documents/players/$(uid));
-        allow delete: if false;
+        allow delete: if isAdmin() && isValidId(uid) && isValidId(topicId);
       }
     }
   }
