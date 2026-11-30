@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "PlayerPublicProfile": {
+      "title": "PlayerPublicProfile",
+      "description": "Public game profile and real-time leaderboard progression for a registered F432-005-2 trainee with live camera selfie verification.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name.",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "cohort": {
+          "type": "string",
+          "description": "Training workshop or cohort name.",
+          "minLength": 2,
+          "maxLength": 50
+        },
+        "selfieDataUrl": {
+          "type": "string",
+          "description": "Compact JPEG/WebP Data URL captured directly from live camera at registration.",
+          "minLength": 50,
+          "maxLength": 60000,
+          "pattern": "^data:image/(jpeg|webp);base64,[A-Za-z0-9+/=]+$"
+        },
+        "selfieVerified": {
+          "type": "boolean",
+          "description": "Confirms photo was captured via live camera stream at registration."
+        },
+        "totalScore": {
+          "type": "integer",
+          "description": "Cumulative leaderboard score across all Work Activities and Final Challenge."
+        },
+        "completedTopicsCount": {
+          "type": "integer",
+          "description": "Number of unique Work Activities (tajuk) passed out of 13."
+        },
+        "completedCUsCount": {
+          "type": "integer",
+          "description": "Number of Competency Units (C01-C04) fully completed."
+        },
+        "finalCompleted": {
+          "type": "boolean",
+          "description": "Whether the player has passed the Final Integrated Tahap 2 Challenge."
+        },
+        "finalScore": {
+          "type": "integer",
+          "description": "Best score achieved on the Final Integrated Challenge."
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "Highest consecutive correct answer streak."
+        },
+        "completedTopics": {
+          "type": "array",
+          "description": "List of passed Work Activity IDs (max 13)."
+        },
+        "completedCUs": {
+          "type": "array",
+          "description": "List of fully completed CU IDs (max 4)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial registration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest progress update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "cohort",
+        "selfieDataUrl",
+        "selfieVerified",
+        "totalScore",
+        "completedTopicsCount",
+        "completedCUsCount",
+        "finalCompleted",
+        "finalScore",
+        "bestStreak",
+        "completedTopics",
+        "completedCUs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerPrivateAccount": {
+      "title": "PlayerPrivateAccount",
+      "description": "Isolated PII document storing only the authenticated owner's email and registration metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "TopicProgress": {
+      "title": "TopicProgress",
+      "description": "Per-topic / final challenge best score and attempt telemetry for a player.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cuId": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bestScore": {
+          "type": "integer"
+        },
+        "bestAccuracy": {
+          "type": "integer"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "attempts": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "topicId",
+        "cuId",
+        "bestScore",
+        "bestAccuracy",
+        "passed",
+        "attempts",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/players/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerPublicProfile" },
+      "description": "Public leaderboard and verified live-selfie profile for each registered trainee (PII excluded)."
+    },
+    "/players/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PlayerPrivateAccount" },
+      "description": "Owner-only PII record storing user email."
+    },
+    "/players/{uid}/topicProgress/{topicId}": {
+      "schema": { "$ref": "#/entities/TopicProgress" },
+      "description": "Best score and pass status per Work Activity or Final Challenge."
+    }
+  }
+}

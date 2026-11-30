@@ -1,0 +1,629 @@
+import React from 'react';
+import { DiagramType } from '../types/game';
+
+interface CircuitDiagramProps {
+  type: DiagramType;
+  label: string;
+  highlight?: string;
+}
+
+export const CircuitDiagram: React.FC<CircuitDiagramProps> = ({
+  type,
+  label,
+  highlight,
+}) => {
+  return (
+    <div className="bg-[#0C1322] border border-slate-700/60 rounded-xl p-4 flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+        <span className="font-medium text-slate-300 truncate">{label}</span>
+        <span className="font-mono-tech text-[11px] text-amber-400/90 shrink-0">
+          240V · 50Hz · 1-FASA
+        </span>
+      </div>
+
+      <div className="w-full aspect-[16/10] bg-[#070B14] border border-slate-800/80 rounded-lg overflow-hidden flex items-center justify-center p-2">
+        {renderDiagramSvg(type, highlight)}
+      </div>
+    </div>
+  );
+};
+
+function renderDiagramSvg(type: DiagramType, highlight?: string): React.ReactNode {
+  switch (type) {
+    case 'schematic_symbols':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Simbol Skematik Elektrik">
+          <defs>
+            <pattern id="grid-sym" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#1E293B" strokeWidth="0.6" />
+            </pattern>
+          </defs>
+          <rect width="400" height="240" fill="url(#grid-sym)" />
+          {/* Lamp Symbol */}
+          <g transform="translate(75, 70)">
+            <circle
+              cx="0"
+              cy="0"
+              r="22"
+              fill="none"
+              stroke={highlight === 'LAMP_POINT' ? '#F59E0B' : '#94A3B8'}
+              strokeWidth="2.5"
+            />
+            <line
+              x1="-15"
+              y1="-15"
+              x2="15"
+              y2="15"
+              stroke={highlight === 'LAMP_POINT' ? '#F59E0B' : '#94A3B8'}
+              strokeWidth="2.5"
+            />
+            <line
+              x1="15"
+              y1="-15"
+              x2="-15"
+              y2="15"
+              stroke={highlight === 'LAMP_POINT' ? '#F59E0B' : '#94A3B8'}
+              strokeWidth="2.5"
+            />
+            <text x="0" y="38" textAnchor="middle" fill="#CBD5E1" fontSize="11" fontFamily="JetBrains Mono">
+              LAMPU
+            </text>
+          </g>
+
+          {/* Dashed Control Link */}
+          <path
+            d="M 102 65 Q 155 32 198 78"
+            fill="none"
+            stroke={highlight === 'SWITCH_LINK' ? '#38BDF8' : '#475569'}
+            strokeWidth="2"
+            strokeDasharray="6 4"
+          />
+
+          {/* Two-Way Switch Symbol */}
+          <g transform="translate(210, 95)">
+            <circle
+              cx="0"
+              cy="0"
+              r="7"
+              fill="none"
+              stroke={highlight === 'TWO_WAY' || highlight === 'SWITCH_LINK' ? '#38BDF8' : '#94A3B8'}
+              strokeWidth="2.5"
+            />
+            <line
+              x1="5"
+              y1="-5"
+              x2="24"
+              y2="-24"
+              stroke={highlight === 'TWO_WAY' || highlight === 'SWITCH_LINK' ? '#38BDF8' : '#94A3B8'}
+              strokeWidth="2.5"
+            />
+            <line
+              x1="-5"
+              y1="5"
+              x2="-20"
+              y2="20"
+              stroke={highlight === 'TWO_WAY' ? '#38BDF8' : '#64748B'}
+              strokeWidth="2.2"
+            />
+            <text x="0" y="42" textAnchor="middle" fill="#CBD5E1" fontSize="11" fontFamily="JetBrains Mono">
+              SUIS 2-HALA
+            </text>
+          </g>
+
+          {/* DP Switch */}
+          <g transform="translate(320, 88)">
+            <rect
+              x="-24"
+              y="-22"
+              width="48"
+              height="44"
+              rx="4"
+              fill="none"
+              stroke={highlight === 'DP_SWITCH' ? '#10B981' : '#94A3B8'}
+              strokeWidth="2.2"
+            />
+            <text
+              x="0"
+              y="4"
+              textAnchor="middle"
+              fill={highlight === 'DP_SWITCH' ? '#10B981' : '#CBD5E1'}
+              fontSize="12"
+              fontWeight="bold"
+              fontFamily="JetBrains Mono"
+            >
+              DP 20A
+            </text>
+            <text x="0" y="40" textAnchor="middle" fill="#CBD5E1" fontSize="11" fontFamily="JetBrains Mono">
+              SUIS KUTUB 2
+            </text>
+          </g>
+
+          <rect x="24" y="185" width="352" height="34" rx="6" fill="#0F172A" stroke="#334155" />
+          <text x="200" y="206" textAnchor="middle" fill="#94A3B8" fontSize="11" fontFamily="JetBrains Mono">
+            PIAWAIAN SIMBOL MS IEC 60617 · F432-005-2
+          </text>
+        </svg>
+      );
+
+    case 'db_board':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Gambar Rajah Kotak Agihan DB">
+          <rect x="20" y="20" width="360" height="200" rx="8" fill="#0F172A" stroke="#334155" strokeWidth="1.5" />
+          {/* Incoming Supply */}
+          <text x="42" y="44" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
+            METER kWj TNB →
+          </text>
+          {/* Main Switch */}
+          <rect
+            x="40"
+            y="60"
+            width="64"
+            height="86"
+            rx="4"
+            fill="#1E293B"
+            stroke={highlight === 'MAIN_TO_MCB' || highlight === 'DB_SYMBOL' ? '#F59E0B' : '#475569'}
+            strokeWidth="2"
+          />
+          <text x="72" y="92" textAnchor="middle" fill="#F8FAFC" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            SUIS
+          </text>
+          <text x="72" y="108" textAnchor="middle" fill="#F59E0B" fontSize="11" fontFamily="JetBrains Mono">
+            UTAMA
+          </text>
+          <text x="72" y="126" textAnchor="middle" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
+            63A DP
+          </text>
+
+          {/* Bus link */}
+          <line x1="104" y1="102" x2="132" y2="102" stroke="#F59E0B" strokeWidth="2.5" />
+
+          {/* RCCB */}
+          <rect
+            x="132"
+            y="60"
+            width="74"
+            height="86"
+            rx="4"
+            fill="#1E293B"
+            stroke={highlight === 'MAIN_TO_MCB' ? '#38BDF8' : '#475569'}
+            strokeWidth="2"
+          />
+          <text x="169" y="90" textAnchor="middle" fill="#F8FAFC" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            RCCB
+          </text>
+          <text x="169" y="108" textAnchor="middle" fill="#38BDF8" fontSize="11" fontFamily="JetBrains Mono">
+            40A/30mA
+          </text>
+          <rect x="155" y="118" width="28" height="14" rx="2" fill="#DC2626" />
+          <text x="169" y="128" textAnchor="middle" fill="#FFFFFF" fontSize="9" fontWeight="bold" fontFamily="JetBrains Mono">
+            T
+          </text>
+
+          <line x1="206" y1="102" x2="232" y2="102" stroke="#38BDF8" strokeWidth="2.5" />
+
+          {/* MCB Bank */}
+          {[
+            { x: 234, label: '6A', sub: 'Lampu', active: highlight === 'MCB_6A' },
+            { x: 278, label: '20A', sub: 'Jejari', active: highlight === 'LOOSE_HOTSPOT' || highlight === 'MCB_UPGRADE' },
+            { x: 322, label: '32A', sub: 'Gelang', active: highlight === 'TERMINATION' || highlight === 'POLARITY' },
+          ].map((mcb) => (
+            <g key={mcb.label}>
+              <rect
+                x={mcb.x}
+                y="60"
+                width="38"
+                height="86"
+                rx="4"
+                fill="#1E293B"
+                stroke={mcb.active ? '#F59E0B' : '#475569'}
+                strokeWidth={mcb.active ? 2.5 : 1.5}
+              />
+              <text x={mcb.x + 19} y="92" textAnchor="middle" fill="#F8FAFC" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+                {mcb.label}
+              </text>
+              <text x={mcb.x + 19} y="112" textAnchor="middle" fill="#94A3B8" fontSize="8.5" fontFamily="JetBrains Mono">
+                {mcb.sub}
+              </text>
+              <rect x={mcb.x + 10} y="122" width="18" height="8" rx="1" fill={mcb.active ? '#EF4444' : '#10B981'} />
+            </g>
+          ))}
+
+          {/* Earth & Neutral Bars */}
+          <rect x="40" y="170" width="145" height="24" rx="3" fill="#1E3A8A" fillOpacity="0.4" stroke="#3B82F6" />
+          <text x="112" y="186" textAnchor="middle" fill="#93C5FD" fontSize="10" fontFamily="JetBrains Mono">
+            BAR NEUTRAL (BIRU)
+          </text>
+          <rect x="210" y="170" width="150" height="24" rx="3" fill="#064E3B" fillOpacity="0.4" stroke="#10B981" />
+          <text x="285" y="186" textAnchor="middle" fill="#6EE7B7" fontSize="10" fontFamily="JetBrains Mono">
+            BAR BUMI (HIJAU-KUNING)
+          </text>
+        </svg>
+      );
+
+    case 'cable_colors':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Kod Warna Kabel MS IEC">
+          {/* Live Brown */}
+          <g transform="translate(40, 42)">
+            <rect x="0" y="0" width="320" height="38" rx="6" fill="#1E293B" stroke="#334155" />
+            <rect x="14" y="10" width="120" height="18" rx="4" fill="#92400E" stroke="#D97706" />
+            <rect x="134" y="14" width="24" height="10" fill="#F59E0B" />
+            <text x="174" y="24" fill="#FDE68A" fontSize="12" fontWeight="bold" fontFamily="JetBrains Mono">
+              FASA (LIVE) · COKLAT
+            </text>
+          </g>
+          {/* Neutral Blue */}
+          <g transform="translate(40, 98)">
+            <rect x="0" y="0" width="320" height="38" rx="6" fill="#1E293B" stroke="#334155" />
+            <rect x="14" y="10" width="120" height="18" rx="4" fill="#1D4ED8" stroke="#60A5FA" />
+            <rect x="134" y="14" width="24" height="10" fill="#F59E0B" />
+            <text x="174" y="24" fill="#BFDBFE" fontSize="12" fontWeight="bold" fontFamily="JetBrains Mono">
+              NEUTRAL (N) · BIRU
+            </text>
+          </g>
+          {/* Earth Green-Yellow */}
+          <g transform="translate(40, 154)">
+            <rect x="0" y="0" width="320" height="38" rx="6" fill="#1E293B" stroke="#334155" />
+            <rect x="14" y="10" width="120" height="18" rx="4" fill="#15803D" stroke="#4ADE80" />
+            <rect x="44" y="10" width="22" height="18" fill="#FACC15" />
+            <rect x="92" y="10" width="22" height="18" fill="#FACC15" />
+            <rect x="134" y="14" width="24" height="10" fill="#F59E0B" />
+            <text x="174" y="24" fill="#BBF7D0" fontSize="12" fontWeight="bold" fontFamily="JetBrains Mono">
+              BUMI (CPC) · HIJAU-KUNING
+            </text>
+          </g>
+        </svg>
+      );
+
+    case 'megger_test':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Penguji Penebatan Megger 500V DC">
+          <rect x="95" y="18" width="210" height="204" rx="14" fill="#1E293B" stroke="#475569" strokeWidth="2" />
+          <rect x="115" y="34" width="170" height="82" rx="8" fill="#090E1A" stroke="#334155" />
+          <text
+            x="200"
+            y="64"
+            textAnchor="middle"
+            fill={highlight === 'MEGGER_FAIL' ? '#EF4444' : '#10B981'}
+            fontSize="26"
+            fontWeight="bold"
+            fontFamily="JetBrains Mono"
+          >
+            {highlight === 'MEGGER_FAIL' ? '0.40 MΩ' : '≥ 1.0 MΩ'}
+          </text>
+          <text x="200" y="92" textAnchor="middle" fill="#F59E0B" fontSize="12" fontFamily="JetBrains Mono">
+            UJIAN: 500V DC
+          </text>
+          <circle cx="200" cy="162" r="32" fill="#0F172A" stroke="#F59E0B" strokeWidth="2" />
+          <line x1="200" y1="162" x2="220" y2="142" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
+          <text x="132" y="168" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
+            L–N
+          </text>
+          <text x="248" y="168" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
+            L–E
+          </text>
+          <text x="200" y="210" textAnchor="middle" fill="#CBD5E1" fontSize="10" fontFamily="JetBrains Mono">
+            {highlight === 'MEGGER_FAIL' ? 'STATUS: GAGAL (< 1.0 MΩ)' : 'HAD MINIMUM MS IEC: 1.0 MΩ'}
+          </text>
+        </svg>
+      );
+
+    case 'rccb_test':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Ujian Pelantikan RCCB">
+          <rect x="40" y="32" width="320" height="176" rx="10" fill="#111827" stroke="#334155" />
+          <rect x="70" y="54" width="110" height="130" rx="6" fill="#1E293B" stroke="#38BDF8" strokeWidth="2" />
+          <text x="125" y="84" textAnchor="middle" fill="#F8FAFC" fontSize="14" fontWeight="bold" fontFamily="JetBrains Mono">
+            RCCB
+          </text>
+          <text x="125" y="106" textAnchor="middle" fill="#38BDF8" fontSize="13" fontFamily="JetBrains Mono">
+            {highlight === 'RCCB_10MA' ? 'IΔn: 10 mA' : 'IΔn: 30 mA'}
+          </text>
+          <rect x="97" y="124" width="56" height="24" rx="4" fill="#DC2626" />
+          <text x="125" y="140" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            TEST (T)
+          </text>
+
+          <g transform="translate(215, 65)">
+            <text x="0" y="14" fill="#94A3B8" fontSize="11" fontFamily="JetBrains Mono">
+              HAD MASA TRIP (1× IΔn):
+            </text>
+            <text x="0" y="42" fill="#10B981" fontSize="22" fontWeight="bold" fontFamily="JetBrains Mono">
+              ≤ 300 ms
+            </text>
+            <text x="0" y="72" fill="#94A3B8" fontSize="11" fontFamily="JetBrains Mono">
+              ARUS BOCOR (I_L ≠ I_N):
+            </text>
+            <text x="0" y="96" fill="#F59E0B" fontSize="13" fontFamily="JetBrains Mono">
+              GELUNG TERAS BAKI TRIP
+            </text>
+          </g>
+        </svg>
+      );
+
+    case 'dol_ladder':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Litar Kawalan Pemula DOL">
+          <rect x="16" y="16" width="368" height="208" rx="8" fill="#0B1120" stroke="#334155" />
+          {/* L & N Rails */}
+          <line x1="40" y1="45" x2="360" y2="45" stroke="#D97706" strokeWidth="2.5" />
+          <text x="26" y="49" fill="#F59E0B" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            L
+          </text>
+          <line x1="40" y1="196" x2="360" y2="196" stroke="#3B82F6" strokeWidth="2.5" />
+          <text x="26" y="200" fill="#60A5FA" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            N
+          </text>
+
+          {/* Main Rung */}
+          <line x1="80" y1="45" x2="80" y2="75" stroke="#CBD5E1" strokeWidth="2" />
+          {/* OLR 95-96 */}
+          <rect
+            x="60"
+            y="75"
+            width="40"
+            height="24"
+            rx="3"
+            fill="#1E293B"
+            stroke={highlight === 'OLR_95_96' || highlight === 'OLR_TEST' ? '#F59E0B' : '#64748B'}
+            strokeWidth="2"
+          />
+          <text x="80" y="91" textAnchor="middle" fill="#FDE68A" fontSize="9.5" fontFamily="JetBrains Mono">
+            95-96
+          </text>
+
+          {/* Stop NC */}
+          <line x1="100" y1="87" x2="140" y2="87" stroke="#CBD5E1" strokeWidth="2" />
+          <rect
+            x="140"
+            y="75"
+            width="46"
+            height="24"
+            rx="3"
+            fill="#7F1D1D"
+            stroke={highlight === 'PUSHBUTTONS' ? '#EF4444' : '#B91C1C'}
+            strokeWidth="2"
+          />
+          <text x="163" y="91" textAnchor="middle" fill="#FECACA" fontSize="9.5" fontFamily="JetBrains Mono">
+            STOP NC
+          </text>
+
+          {/* Start NO */}
+          <line x1="186" y1="87" x2="220" y2="87" stroke="#CBD5E1" strokeWidth="2" />
+          <rect
+            x="220"
+            y="75"
+            width="52"
+            height="24"
+            rx="3"
+            fill="#064E3B"
+            stroke={highlight === 'PUSHBUTTONS' ? '#10B981' : '#059669'}
+            strokeWidth="2"
+          />
+          <text x="246" y="91" textAnchor="middle" fill="#A7F3D0" fontSize="9.5" fontFamily="JetBrains Mono">
+            START NO
+          </text>
+
+          {/* Hold-On 13-14 Parallel */}
+          <path d="M 204 87 L 204 134 L 220 134" fill="none" stroke="#38BDF8" strokeWidth="2" />
+          <rect
+            x="220"
+            y="122"
+            width="52"
+            height="24"
+            rx="3"
+            fill="#1E293B"
+            stroke={highlight === 'HOLD_ON_13_14' ? '#38BDF8' : '#475569'}
+            strokeWidth="2"
+          />
+          <text x="246" y="138" textAnchor="middle" fill="#7DD3FC" fontSize="9.5" fontFamily="JetBrains Mono">
+            13-14 NO
+          </text>
+          <path d="M 272 134 L 288 134 L 288 87" fill="none" stroke="#38BDF8" strokeWidth="2" />
+
+          {/* Contactor Coil A1-A2 */}
+          <line x1="272" y1="87" x2="316" y2="87" stroke="#CBD5E1" strokeWidth="2" />
+          <line x1="316" y1="87" x2="316" y2="140" stroke="#CBD5E1" strokeWidth="2" />
+          <circle cx="316" cy="156" r="16" fill="#1E293B" stroke="#F59E0B" strokeWidth="2" />
+          <text x="316" y="160" textAnchor="middle" fill="#FDE68A" fontSize="10" fontWeight="bold" fontFamily="JetBrains Mono">
+            A1-A2
+          </text>
+          <line x1="316" y1="172" x2="316" y2="196" stroke="#CBD5E1" strokeWidth="2" />
+
+          {/* OLR 97-98 Trip Lamp */}
+          <text x="115" y="176" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">
+            97-98 NO → LAMPU TRIP (AMBER)
+          </text>
+        </svg>
+      );
+
+    case 'motor_terminals':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Belitan & Terminal Motor 1-Fasa">
+          <rect x="24" y="24" width="352" height="192" rx="10" fill="#0F172A" stroke="#334155" />
+          {/* Running Winding */}
+          <g transform="translate(54, 66)">
+            <text x="0" y="0" fill="#38BDF8" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+              BELITAN LARIAN (U1 - U2) · R RENDAH
+            </text>
+            <path
+              d="M 10 20 Q 25 4 40 20 T 70 20 T 100 20 T 130 20"
+              fill="none"
+              stroke="#38BDF8"
+              strokeWidth="3"
+            />
+          </g>
+          {/* Starting Winding + Capacitor */}
+          <g transform="translate(54, 134)">
+            <text x="0" y="0" fill="#F59E0B" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+              BELITAN MULA (Z1 - Z2) + KAPASITOR · R TINGGI
+            </text>
+            <path
+              d="M 10 22 Q 22 8 34 22 T 58 22 T 82 22 T 106 22"
+              fill="none"
+              stroke="#F59E0B"
+              strokeWidth="2.5"
+            />
+            {/* Capacitor symbol */}
+            <line x1="106" y1="22" x2="145" y2="22" stroke="#F59E0B" strokeWidth="2" />
+            <line x1="145" y1="10" x2="145" y2="34" stroke="#10B981" strokeWidth="3" />
+            <line x1="157" y1="10" x2="157" y2="34" stroke="#10B981" strokeWidth="3" />
+            <line x1="157" y1="22" x2="210" y2="22" stroke="#F59E0B" strokeWidth="2" />
+            <text x="151" y="48" textAnchor="middle" fill="#6EE7B7" fontSize="10" fontFamily="JetBrains Mono">
+              KAPASITOR (90°)
+            </text>
+          </g>
+        </svg>
+      );
+
+    case 'fault_diagnosis':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Diagnosa Kerosakan Litar">
+          <rect x="24" y="24" width="352" height="192" rx="10" fill="#111827" stroke="#334155" />
+          <line x1="60" y1="74" x2="340" y2="74" stroke="#D97706" strokeWidth="3" />
+          <text x="42" y="78" fill="#F59E0B" fontSize="12" fontFamily="JetBrains Mono">
+            L
+          </text>
+          <line x1="60" y1="124" x2="340" y2="124" stroke="#3B82F6" strokeWidth="3" />
+          <text x="42" y="128" fill="#60A5FA" fontSize="12" fontFamily="JetBrains Mono">
+            N
+          </text>
+          <line x1="60" y1="174" x2="340" y2="174" stroke="#10B981" strokeWidth="3" strokeDasharray="8 4" />
+          <text x="42" y="178" fill="#34D399" fontSize="12" fontFamily="JetBrains Mono">
+            E
+          </text>
+
+          {highlight === 'SHORT_L_N' && (
+            <g>
+              <line x1="210" y1="74" x2="210" y2="124" stroke="#EF4444" strokeWidth="4" />
+              <circle cx="210" cy="99" r="16" fill="#EF4444" fillOpacity="0.25" stroke="#EF4444" />
+              <text x="236" y="103" fill="#FCA5A5" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+                R = 0.2 Ω (PINTAS!)
+              </text>
+            </g>
+          )}
+
+          {(highlight === 'NEUTRAL_EARTH' || highlight === 'EARTH_LEAK') && (
+            <g>
+              <line
+                x1="210"
+                y1={highlight === 'EARTH_LEAK' ? 74 : 124}
+                x2="210"
+                y2="174"
+                stroke="#F59E0B"
+                strokeWidth="3.5"
+                strokeDasharray="4 3"
+              />
+              <text x="224" y="154" fill="#FDE68A" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+                {highlight === 'EARTH_LEAK' ? 'ARUS BOCOR → BUMI' : 'SENTUHAN N–E (RCCB TRIP)'}
+              </text>
+            </g>
+          )}
+
+          {highlight === 'BROKEN_RING' && (
+            <g>
+              <rect x="195" y="64" width="30" height="20" fill="#111827" />
+              <text x="210" y="56" textAnchor="middle" fill="#EF4444" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+                GELUNG TERPUTUS (r1 = OL)
+              </text>
+            </g>
+          )}
+        </svg>
+      );
+
+    case 'loto_safety':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Keselamatan LOTO dan PPE">
+          <rect x="30" y="26" width="340" height="188" rx="10" fill="#1E293B" stroke="#F59E0B" strokeWidth="1.8" />
+          <path d="M 110 100 V 78 A 24 24 0 0 1 158 78 V 100" fill="none" stroke="#CBD5E1" strokeWidth="6" />
+          <rect x="96" y="100" width="76" height="62" rx="8" fill="#DC2626" stroke="#FCA5A5" strokeWidth="2" />
+          <text x="134" y="136" textAnchor="middle" fill="#FFFFFF" fontSize="13" fontWeight="bold" fontFamily="JetBrains Mono">
+            LOTO
+          </text>
+          <g transform="translate(198, 72)">
+            <text x="0" y="12" fill="#FDE68A" fontSize="12" fontWeight="bold" fontFamily="JetBrains Mono">
+              1. MATI & KUNCI PEMENCIL
+            </text>
+            <text x="0" y="42" fill="#E2E8F0" fontSize="11" fontFamily="JetBrains Mono">
+              2. TAG AMARAN JURUELEKTRIK
+            </text>
+            <text x="0" y="72" fill="#34D399" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+              3. PROVE–TEST–PROVE (0V)
+            </text>
+            <text x="0" y="102" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
+              1 ORANG · 1 KUNCI KESELAMATAN
+            </text>
+          </g>
+        </svg>
+      );
+
+    case 'clamp_meter':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Pengukuran Arus Clamp Meter">
+          <rect x="40" y="24" width="320" height="192" rx="10" fill="#0F172A" stroke="#334155" />
+          {/* Conductor through jaw */}
+          <line x1="60" y1="84" x2="340" y2="84" stroke="#D97706" strokeWidth="6" />
+          <ellipse cx="185" cy="84" rx="34" ry="42" fill="none" stroke="#38BDF8" strokeWidth="6" />
+          <rect x="145" y="128" width="80" height="72" rx="6" fill="#1E293B" stroke="#475569" strokeWidth="2" />
+          <rect x="155" y="138" width="60" height="28" rx="3" fill="#090E1A" />
+          <text x="185" y="157" textAnchor="middle" fill="#10B981" fontSize="14" fontWeight="bold" fontFamily="JetBrains Mono">
+            {highlight === 'INRUSH_CURRENT' ? '48.5 A' : '8.4 A'}
+          </text>
+          <text x="275" y="156" fill="#CBD5E1" fontSize="10.5" fontFamily="JetBrains Mono">
+            KEPIT 1 WAYAR
+          </text>
+          <text x="275" y="174" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
+            FASA SAHAJA
+          </text>
+        </svg>
+      );
+
+    case 'cable_calculation':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Formula Pengiraan Beban & Kabel">
+          <rect x="28" y="24" width="344" height="192" rx="10" fill="#0F172A" stroke="#334155" />
+          <text x="50" y="64" fill="#F59E0B" fontSize="13" fontWeight="bold" fontFamily="JetBrains Mono">
+            FORMULA KEJURUTERAAN F432-005-2
+          </text>
+          <rect x="48" y="82" width="304" height="44" rx="6" fill="#1E293B" />
+          <text x="200" y="109" textAnchor="middle" fill="#F8FAFC" fontSize="15" fontWeight="bold" fontFamily="JetBrains Mono">
+            P = V × I × cos φ · I = P / V
+          </text>
+          <text x="50" y="156" fill="#94A3B8" fontSize="11" fontFamily="JetBrains Mono">
+            • Susutan Voltan Maksimum: ≤ 4% (9.6V @ 240V)
+          </text>
+          <text x="50" y="180" fill="#94A3B8" fontSize="11" fontFamily="JetBrains Mono">
+            • Faktor Ruang Konduit: ≤ 45% (Basi Panjang +10%)
+          </text>
+        </svg>
+      );
+
+    case 'layout_plan':
+    default:
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Pelan Susun Atur Pendawaian">
+          <rect x="26" y="20" width="348" height="200" rx="6" fill="#0B162C" stroke="#38BDF8" strokeWidth="1.5" />
+          {/* Architectural room walls */}
+          <rect x="52" y="40" width="220" height="135" fill="none" stroke="#94A3B8" strokeWidth="2.5" />
+          <line x1="160" y1="40" x2="160" y2="175" stroke="#94A3B8" strokeWidth="2" />
+          {/* Lamp point */}
+          <circle cx="106" cy="106" r="12" fill="none" stroke="#F59E0B" strokeWidth="2" />
+          <line x1="97" y1="97" x2="115" y2="115" stroke="#F59E0B" strokeWidth="2" />
+          <line x1="115" y1="97" x2="97" y2="115" stroke="#F59E0B" strokeWidth="2" />
+          {/* Ring circuit visual */}
+          <rect x="180" y="64" width="72" height="86" fill="none" stroke="#10B981" strokeWidth="1.8" strokeDasharray="5 3" />
+          {/* Title Block */}
+          <rect x="282" y="148" width="84" height="64" fill="#1E293B" stroke="#F59E0B" strokeWidth="1.5" />
+          <text x="324" y="172" textAnchor="middle" fill="#FDE68A" fontSize="9.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            BLOK TAJUK
+          </text>
+          <text x="324" y="190" textAnchor="middle" fill="#CBD5E1" fontSize="9" fontFamily="JetBrains Mono">
+            SKALA 1:50
+          </text>
+          <text x="324" y="204" textAnchor="middle" fill="#94A3B8" fontSize="8" fontFamily="JetBrains Mono">
+            MS IEC / ST
+          </text>
+        </svg>
+      );
+  }
+}

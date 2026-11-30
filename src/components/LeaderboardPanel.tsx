@@ -1,0 +1,181 @@
+import React, { useMemo, useState } from 'react';
+import { Award, CheckCircle2, Crown, Medal, Trophy, Users } from 'lucide-react';
+import { PlayerPublicProfile } from '../types/game';
+
+interface LeaderboardPanelProps {
+  players: PlayerPublicProfile[];
+  currentUid: string;
+}
+
+export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({ players, currentUid }) => {
+  const [tab, setTab] = useState<'top' | 'completed'>('top');
+
+  const sortedPlayers = useMemo(() => {
+    return [...players].sort((a, b) => {
+      if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+      if (a.finalCompleted !== b.finalCompleted) return a.finalCompleted ? -1 : 1;
+      return b.completedTopicsCount - a.completedTopicsCount;
+    });
+  }, [players]);
+
+  const completedUsers = useMemo(
+    () => sortedPlayers.filter((p) => p.finalCompleted && p.completedCUsCount >= 4),
+    [sortedPlayers]
+  );
+
+  const visibleList = tab === 'top' ? sortedPlayers : completedUsers;
+  const myRank = sortedPlayers.findIndex((p) => p.uid === currentUid) + 1;
+
+  return (
+    <aside className="bg-[#111827] border border-slate-800 rounded-2xl p-5 flex flex-col gap-4 h-full">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold">
+            <Trophy className="w-4 h-4" />
+            <span>Papan Pendahulu Masa Nyata</span>
+          </div>
+          <h2 className="text-lg font-bold text-slate-50 mt-0.5">Kedudukan Peserta</h2>
+        </div>
+        {myRank > 0 && (
+          <div className="text-right">
+            <div className="text-[11px] text-slate-400">Kedudukan Anda</div>
+            <div className="font-mono-tech text-base font-bold text-amber-400 tabular-nums">
+              #{myRank} / {sortedPlayers.length}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Summary Metrics (Clean unboxed typography) */}
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-y border-slate-800/90 text-xs">
+        <div className="flex items-center gap-2 text-slate-300">
+          <Users className="w-4 h-4 text-slate-400 shrink-0" />
+          <span>
+            <strong className="font-mono-tech text-slate-100 tabular-nums">{sortedPlayers.length}</strong>{' '}
+            Peserta Aktif
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-slate-300">
+          <Crown className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>
+            <strong className="font-mono-tech text-emerald-400 tabular-nums">{completedUsers.length}</strong>{' '}
+            Tamat Tahap 2
+          </span>
+        </div>
+      </div>
+
+      {/* Interactive Filter Tabs */}
+      <div className="grid grid-cols-2 gap-1 p-1 bg-[#090E1A] rounded-lg border border-slate-800">
+        <button
+          type="button"
+          onClick={() => setTab('top')}
+          className={`px-3 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            tab === 'top'
+              ? 'bg-slate-800 text-amber-400'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Kedudukan Teratas
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('completed')}
+          className={`px-3 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            tab === 'completed'
+              ? 'bg-slate-800 text-emerald-400'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Tamat Semua CU ({completedUsers.length})
+        </button>
+      </div>
+
+      {/* Player List */}
+      <div className="flex-1 space-y-2.5 overflow-y-auto max-h-[540px] pr-1">
+        {visibleList.length === 0 ? (
+          <div className="py-10 px-4 text-center border border-dashed border-slate-800 rounded-xl space-y-2">
+            <Award className="w-7 h-7 text-slate-600 mx-auto" />
+            <p className="text-xs text-slate-400 leading-relaxed">
+              {tab === 'completed'
+                ? 'Belum ada peserta yang menamatkan kesemua 4 CU dan Cabaran Akhir Tahap 2. Jadilah yang pertama!'
+                : 'Belum ada peserta berdaftar.'}
+            </p>
+          </div>
+        ) : (
+          visibleList.map((player, idx) => {
+            const rank = sortedPlayers.findIndex((p) => p.uid === player.uid) + 1;
+            const isMe = player.uid === currentUid;
+            return (
+              <div
+                key={player.uid}
+                className={`p-3 rounded-xl border transition-colors flex items-center gap-3 ${
+                  isMe
+                    ? 'bg-amber-500/10 border-amber-500/40'
+                    : 'bg-[#0C1322] border-slate-800/90'
+                }`}
+              >
+                {/* Rank Indicator */}
+                <div className="w-7 text-center shrink-0">
+                  {rank === 1 ? (
+                    <Crown className="w-5 h-5 text-amber-400 mx-auto" />
+                  ) : rank === 2 ? (
+                    <Medal className="w-5 h-5 text-slate-300 mx-auto" />
+                  ) : rank === 3 ? (
+                    <Medal className="w-5 h-5 text-orange-400 mx-auto" />
+                  ) : (
+                    <span className="font-mono-tech text-xs font-bold text-slate-400 tabular-nums">
+                      #{rank}
+                    </span>
+                  )}
+                </div>
+
+                {/* Live-captured Camera Selfie Avatar */}
+                <img
+                  src={player.selfieDataUrl}
+                  alt={`Swafoto ${player.displayName}`}
+                  referrerPolicy="no-referrer"
+                  className="w-10 h-10 rounded-full object-cover border border-slate-700 shrink-0 bg-slate-900"
+                />
+
+                {/* Player Name & Progress Metadata (Zero-pill clean text) */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-semibold text-slate-100 truncate">
+                      {player.displayName}
+                    </span>
+                    {isMe && (
+                      <span className="text-[11px] font-semibold text-amber-400 shrink-0">
+                        (Anda)
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
+                    <span className="truncate">{player.cohort}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tech shrink-0">
+                      {player.completedCUsCount}/4 CU
+                    </span>
+                  </div>
+                  {player.finalCompleted && (
+                    <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 mt-0.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Tamat Tahap 2</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Score */}
+                <div className="text-right shrink-0">
+                  <div className="font-mono-tech text-sm font-bold text-amber-400 tabular-nums">
+                    {player.totalScore.toLocaleString()}
+                  </div>
+                  <div className="text-[10px] text-slate-500">mata</div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </aside>
+  );
+};
