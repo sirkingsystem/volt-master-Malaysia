@@ -21,6 +21,7 @@ export const StaffLoginModal: React.FC<StaffLoginModalProps> = ({
   // Master Admin state
   const [adminStatusLoading, setAdminStatusLoading] = useState<boolean>(true);
   const [adminConfigured, setAdminConfigured] = useState<boolean>(true);
+  const [envConfigured, setEnvConfigured] = useState<boolean>(false);
   const [adminId, setAdminId] = useState<string>(MASTER_ADMIN_ID_DEFAULT);
   const [adminPassword, setAdminPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
@@ -40,10 +41,12 @@ export const StaffLoginModal: React.FC<StaffLoginModalProps> = ({
         if (!res.ok) return;
         const data = (await res.json()) as {
           configured: boolean;
+          envConfigured?: boolean;
           expectedAdminId?: string;
         };
         if (active) {
           setAdminConfigured(data.configured);
+          setEnvConfigured(Boolean(data.envConfigured));
           if (data.expectedAdminId) {
             setAdminId(data.expectedAdminId);
           }
@@ -199,17 +202,27 @@ export const StaffLoginModal: React.FC<StaffLoginModalProps> = ({
                   </div>
                 )}
 
+                {adminConfigured && envConfigured && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 leading-relaxed">
+                    ID <span className="font-mono-tech font-bold">{adminId}</span> dan kata laluan Master Admin dikunci kekal pada tetapan pelayan.
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    ID Master Admin
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      ID Master Admin
+                    </label>
+                    <span className="font-mono-tech text-[10px] text-amber-400 font-semibold">
+                      ID Tetap
+                    </span>
+                  </div>
                   <input
                     type="text"
                     required
+                    readOnly
                     value={adminId}
-                    onChange={(e) => setAdminId(e.target.value)}
-                    placeholder="Master_admin"
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#090E1A] border border-slate-700 text-slate-100 text-sm font-mono-tech focus:outline-none focus:border-amber-400"
+                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#090E1A]/70 border border-slate-800 text-amber-300 text-sm font-mono-tech cursor-not-allowed focus:outline-none"
                   />
                 </div>
 

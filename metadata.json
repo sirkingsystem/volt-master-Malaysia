@@ -1,6 +1,10 @@
 {
   "name": "VoltMaster Tahap 2 — F432-005-2",
   "description": "Permainan pembelajaran elektrik interaktif NOSS F432-005-2 (Tahap 2) merangkumi semua Unit Kompetensi (CU01–CU04), Aktiviti Kerja, Cabaran Akhir Bersepadu, pengesahan swafoto kamera langsung, dan papan pendahulu masa nyata.",
-  "requestFramePermissions": ["camera"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
