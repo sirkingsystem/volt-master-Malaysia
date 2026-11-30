@@ -75,9 +75,8 @@ service cloud.firestore {
         data.name.size() >= 2 &&
         data.name.size() <= 80 &&
         data.instructors is list &&
-        data.instructors.size() >= 1 &&
         data.instructors.size() <= 20 &&
-        data.instructors[0] is string &&
+        (data.instructors.size() == 0 || data.instructors[0] is string) &&
         data.active is bool &&
         data.createdBy is string &&
         isValidId(data.createdBy) &&
@@ -123,6 +122,7 @@ service cloud.firestore {
           'cohort',
           'collegeId',
           'collegeName',
+          'className',
           'instructorName',
           'selfieDataUrl',
           'selfieVerified',
@@ -134,6 +134,7 @@ service cloud.firestore {
           'bestStreak',
           'completedTopics',
           'completedCUs',
+          'completedLevels',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -149,6 +150,7 @@ service cloud.firestore {
         data.cohort.size() <= 100 &&
         (!('collegeId' in data) || (data.collegeId is string && isValidId(data.collegeId) && data.collegeId.size() <= 64)) &&
         (!('collegeName' in data) || (data.collegeName is string && data.collegeName.size() >= 2 && data.collegeName.size() <= 80)) &&
+        (!('className' in data) || (data.className is string && data.className.size() >= 2 && data.className.size() <= 80)) &&
         (!('instructorName' in data) || (data.instructorName is string && data.instructorName.size() >= 2 && data.instructorName.size() <= 80)) &&
         data.selfieDataUrl is string &&
         data.selfieDataUrl.size() >= 50 &&
@@ -158,22 +160,23 @@ service cloud.firestore {
         data.selfieVerified == true &&
         data.totalScore is int &&
         data.totalScore >= 0 &&
-        data.totalScore <= 100000 &&
+        data.totalScore <= 300000 &&
         data.completedTopicsCount is int &&
         data.completedTopicsCount >= 0 &&
-        data.completedTopicsCount <= 13 &&
+        data.completedTopicsCount <= 37 &&
         data.completedCUsCount is int &&
         data.completedCUsCount >= 0 &&
-        data.completedCUsCount <= 4 &&
+        data.completedCUsCount <= 12 &&
         data.finalCompleted is bool &&
         data.finalScore is int &&
         data.finalScore >= 0 &&
-        data.finalScore <= 10000 &&
+        data.finalScore <= 30000 &&
         data.bestStreak is int &&
         data.bestStreak >= 0 &&
         data.bestStreak <= 100 &&
-        isValidStringList(data.completedTopics, 13) &&
-        isValidStringList(data.completedCUs, 4) &&
+        isValidStringList(data.completedTopics, 37) &&
+        isValidStringList(data.completedCUs, 12) &&
+        (!('completedLevels' in data) || isValidStringList(data.completedLevels, 3)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -203,6 +206,7 @@ service cloud.firestore {
           'cohort',
           'collegeId',
           'collegeName',
+          'className',
           'instructorName',
           'selfieDataUrl',
           'selfieVerified',
@@ -214,6 +218,7 @@ service cloud.firestore {
           'bestStreak',
           'completedTopics',
           'completedCUs',
+          'completedLevels',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -230,6 +235,7 @@ service cloud.firestore {
         data.completedTopics.size() == 0 &&
         data.completedCUs is list &&
         data.completedCUs.size() == 0 &&
+        (!('completedLevels' in data) || (data.completedLevels is list && data.completedLevels.size() == 0)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -341,7 +347,7 @@ service cloud.firestore {
         isValidId(uid) &&
         isOwner(uid) &&
         isValidPlayerPublicProfile(incoming(), uid) &&
-        incoming().keys().hasAll(['collegeId', 'collegeName', 'instructorName']) &&
+        incoming().keys().hasAll(['collegeId', 'collegeName', 'className']) &&
         incoming().totalScore == 0 &&
         incoming().completedTopicsCount == 0 &&
         incoming().completedCUsCount == 0 &&
@@ -375,6 +381,7 @@ service cloud.firestore {
               'bestStreak',
               'completedTopics',
               'completedCUs',
+              'completedLevels',
               'updatedAt'
             ])
           ) || (
@@ -383,6 +390,7 @@ service cloud.firestore {
               'cohort',
               'collegeId',
               'collegeName',
+              'className',
               'instructorName',
               'updatedAt'
             ])
@@ -406,6 +414,7 @@ service cloud.firestore {
           'bestStreak',
           'completedTopics',
           'completedCUs',
+          'completedLevels',
           'updatedAt'
         ])
       );

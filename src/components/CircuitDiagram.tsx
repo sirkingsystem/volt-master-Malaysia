@@ -5,19 +5,37 @@ interface CircuitDiagramProps {
   type: DiagramType;
   label: string;
   highlight?: string;
+  systemLabel?: string;
+}
+
+function inferSystemLabel(type: DiagramType, systemLabel?: string): string {
+  if (systemLabel) return systemLabel;
+  switch (type) {
+    case 'three_phase_supply':
+    case 'star_delta_starter':
+    case 'forward_reverse':
+      return '415V · 50Hz · 3-FASA';
+    case 'power_factor':
+    case 'hv_substation':
+    case 'plc_vfd_solar':
+      return '11kV / 415V · DKM TAHAP 4';
+    default:
+      return '240V · 50Hz · 1-FASA';
+  }
 }
 
 export const CircuitDiagram: React.FC<CircuitDiagramProps> = ({
   type,
   label,
   highlight,
+  systemLabel,
 }) => {
   return (
     <div className="bg-[#0C1322] border border-slate-700/60 rounded-xl p-4 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
         <span className="font-medium text-slate-300 truncate">{label}</span>
         <span className="font-mono-tech text-[11px] text-amber-400/90 shrink-0">
-          240V · 50Hz · 1-FASA
+          {inferSystemLabel(type, systemLabel)}
         </span>
       </div>
 
@@ -594,6 +612,241 @@ function renderDiagramSvg(type: DiagramType, highlight?: string): React.ReactNod
           </text>
           <text x="50" y="180" fill="#94A3B8" fontSize="11" fontFamily="JetBrains Mono">
             • Faktor Ruang Konduit: ≤ 45% (Basi Panjang +10%)
+          </text>
+        </svg>
+      );
+
+    case 'three_phase_supply':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Sistem Tiga Fasa 415V">
+          <rect x="20" y="18" width="360" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          {/* 3 Phase Busbars + Neutral */}
+          <line x1="48" y1="54" x2="352" y2="54" stroke="#B45309" strokeWidth="4" />
+          <text x="30" y="58" fill="#F59E0B" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">L1</text>
+
+          <line x1="48" y1="84" x2="352" y2="84" stroke="#64748B" strokeWidth="4" />
+          <text x="30" y="88" fill="#CBD5E1" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">L2</text>
+
+          <line x1="48" y1="114" x2="352" y2="114" stroke="#94A3B8" strokeWidth="4" />
+          <text x="30" y="118" fill="#94A3B8" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">L3</text>
+
+          <line x1="48" y1="144" x2="352" y2="144" stroke="#2563EB" strokeWidth="3.5" />
+          <text x="30" y="148" fill="#60A5FA" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">N</text>
+
+          <line x1="48" y1="172" x2="352" y2="172" stroke="#10B981" strokeWidth="3" strokeDasharray="7 4" />
+          <text x="30" y="176" fill="#34D399" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">E</text>
+
+          {/* Measurement & MCCB Box */}
+          <rect x="220" y="38" width="122" height="88" rx="6" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.5" />
+          <text x="281" y="64" textAnchor="middle" fill="#F8FAFC" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            VL (L–L): 415V
+          </text>
+          <text x="281" y="84" textAnchor="middle" fill="#7DD3FC" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            VP (L–N): 240V
+          </text>
+          <text x="281" y="106" textAnchor="middle" fill="#FDE68A" fontSize="10" fontFamily="JetBrains Mono">
+            VL = √3 × VP
+          </text>
+
+          <text x="200" y="204" textAnchor="middle" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
+            {highlight === 'PHASE_SEQ'
+              ? 'URUTAN FASA PIAWAI: L1 → L2 → L3 (ARAH JAM)'
+              : highlight === 'SWA_CABLE'
+              ? 'PENAMATAN KABEL PVC/SWA/PVC + GLAND & EARTH TAG'
+              : 'PALANG BAS 3-FASA 4-DAWAI · SSB / MCCB / CT'}
+          </text>
+        </svg>
+      );
+
+    case 'star_delta_starter':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Pemula Bintang-Delta (Star-Delta)">
+          <rect x="18" y="18" width="364" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          {/* Three Contactors */}
+          <rect x="40" y="42" width="84" height="58" rx="5" fill="#1E293B" stroke="#F59E0B" strokeWidth="2" />
+          <text x="82" y="66" textAnchor="middle" fill="#FDE68A" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">K1 MAIN</text>
+          <text x="82" y="84" textAnchor="middle" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">U1 V1 W1</text>
+
+          <rect x="158" y="42" width="84" height="58" rx="5" fill="#1E293B" stroke="#38BDF8" strokeWidth="2" />
+          <text x="200" y="66" textAnchor="middle" fill="#7DD3FC" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">K2 DELTA</text>
+          <text x="200" y="84" textAnchor="middle" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">Larian (Δ)</text>
+
+          <rect x="276" y="42" width="84" height="58" rx="5" fill="#1E293B" stroke="#10B981" strokeWidth="2" />
+          <text x="318" y="66" textAnchor="middle" fill="#6EE7B7" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">K3 STAR</text>
+          <text x="318" y="84" textAnchor="middle" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">Mula (Y)</text>
+
+          {/* Interlock line */}
+          <line x1="242" y1="71" x2="276" y2="71" stroke="#EF4444" strokeWidth="2" strokeDasharray="4 2" />
+          <text x="259" y="34" textAnchor="middle" fill="#FCA5A5" fontSize="9" fontWeight="bold" fontFamily="JetBrains Mono">
+            INTERLOCK K2 ↔ K3
+          </text>
+
+          {/* Motor Block */}
+          <rect x="60" y="130" width="280" height="46" rx="6" fill="#0F172A" stroke="#475569" />
+          <text x="200" y="150" textAnchor="middle" fill="#F8FAFC" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            MOTOR 6-TERMINAL: U1·V1·W1 | W2·U2·V2
+          </text>
+          <text x="200" y="166" textAnchor="middle" fill="#F59E0B" fontSize="9.5" fontFamily="JetBrains Mono">
+            ARUS MULA = 1/3 DOL · PELARASAN OLR = 0.58 × FLC
+          </text>
+          <text x="200" y="202" textAnchor="middle" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">
+            K1 + K3 (MULA) → PEMASA TAMAT → K1 + K2 (LARIAN PENUH)
+          </text>
+        </svg>
+      );
+
+    case 'forward_reverse':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Pemula Mara Songsang 3-Fasa">
+          <rect x="20" y="18" width="360" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          <rect x="44" y="46" width="122" height="72" rx="6" fill="#1E293B" stroke="#10B981" strokeWidth="2" />
+          <text x="105" y="72" textAnchor="middle" fill="#6EE7B7" fontSize="12" fontWeight="bold" fontFamily="JetBrains Mono">
+            K1 MARA (FWD)
+          </text>
+          <text x="105" y="92" textAnchor="middle" fill="#CBD5E1" fontSize="10" fontFamily="JetBrains Mono">
+            L1 → L2 → L3
+          </text>
+
+          <rect x="234" y="46" width="122" height="72" rx="6" fill="#1E293B" stroke="#F59E0B" strokeWidth="2" />
+          <text x="295" y="72" textAnchor="middle" fill="#FDE68A" fontSize="12" fontWeight="bold" fontFamily="JetBrains Mono">
+            K2 SONGSANG (REV)
+          </text>
+          <text x="295" y="92" textAnchor="middle" fill="#CBD5E1" fontSize="10" fontFamily="JetBrains Mono">
+            L3 → L2 → L1
+          </text>
+
+          <line x1="166" y1="82" x2="234" y2="82" stroke="#EF4444" strokeWidth="2.5" strokeDasharray="5 3" />
+          <text x="200" y="70" textAnchor="middle" fill="#FCA5A5" fontSize="9.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            SALING KUNCI
+          </text>
+          <text x="200" y="102" textAnchor="middle" fill="#FCA5A5" fontSize="9" fontFamily="JetBrains Mono">
+            NC + MEKANIKAL
+          </text>
+
+          <rect x="44" y="144" width="312" height="52" rx="6" fill="#0F172A" stroke="#334155" />
+          <text x="200" y="167" textAnchor="middle" fill="#38BDF8" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            TUKAR MANA-MANA 2 FASA SAHAJA (L1 ↔ L3)
+          </text>
+          <text x="200" y="184" textAnchor="middle" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">
+            ELAK LITAR PINTAS FASA KE FASA 415V
+          </text>
+        </svg>
+      );
+
+    case 'power_factor':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Segitiga Kuasa & Faktor Kuasa APFC">
+          <rect x="20" y="18" width="360" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          {/* Power Triangle */}
+          <polygon points="56,162 230,162 230,62" fill="#1E293B" fillOpacity="0.6" stroke="#38BDF8" strokeWidth="2" />
+          <line x1="56" y1="162" x2="230" y2="162" stroke="#10B981" strokeWidth="3.5" />
+          <line x1="230" y1="162" x2="230" y2="62" stroke="#F59E0B" strokeWidth="3.5" />
+          <text x="143" y="178" textAnchor="middle" fill="#6EE7B7" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            kW (Kuasa Aktif, P)
+          </text>
+          <text x="240" y="114" fill="#FDE68A" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            kVAR (Q)
+          </text>
+          <text x="122" y="102" fill="#7DD3FC" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            kVA (S)
+          </text>
+          <text x="86" y="152" fill="#CBD5E1" fontSize="10" fontFamily="JetBrains Mono">
+            φ
+          </text>
+
+          <rect x="242" y="138" width="124" height="58" rx="5" fill="#0F172A" stroke="#334155" />
+          <text x="304" y="158" textAnchor="middle" fill="#F59E0B" fontSize="10" fontWeight="bold" fontFamily="JetBrains Mono">
+            SASARAN: ≥ 0.85
+          </text>
+          <text x="304" y="174" textAnchor="middle" fill="#CBD5E1" fontSize="9" fontFamily="JetBrains Mono">
+            Qc = P(tan φ1 − tan φ2)
+          </text>
+          <text x="304" y="188" textAnchor="middle" fill="#94A3B8" fontSize="8.5" fontFamily="JetBrains Mono">
+            APFC + DETUNED 7%
+          </text>
+        </svg>
+      );
+
+    case 'hv_substation':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Pencawang Pengubah 11kV/415V & ACB">
+          <rect x="18" y="18" width="364" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          {/* Transformer 11kV / 415V */}
+          <text x="64" y="54" textAnchor="middle" fill="#FCA5A5" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            11 kV (HV)
+          </text>
+          <circle cx="64" cy="96" r="24" fill="none" stroke="#EF4444" strokeWidth="2.5" />
+          <circle cx="64" cy="128" r="24" fill="none" stroke="#F59E0B" strokeWidth="2.5" />
+          <text x="64" y="172" textAnchor="middle" fill="#FDE68A" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            Dyn11 · BUCHHOLZ
+          </text>
+
+          <line x1="88" y1="128" x2="155" y2="128" stroke="#F59E0B" strokeWidth="3" />
+
+          {/* CT + OC/EF Relay */}
+          <circle cx="174" cy="128" r="14" fill="none" stroke="#38BDF8" strokeWidth="2.5" />
+          <text x="174" y="104" textAnchor="middle" fill="#7DD3FC" fontSize="9.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            CT (SHORT LINK)
+          </text>
+
+          <line x1="188" y1="128" x2="232" y2="128" stroke="#F59E0B" strokeWidth="3" />
+
+          {/* ACB Box */}
+          <rect x="232" y="76" width="128" height="92" rx="6" fill="#1E293B" stroke="#10B981" strokeWidth="2" />
+          <text x="296" y="102" textAnchor="middle" fill="#F8FAFC" fontSize="12" fontWeight="bold" fontFamily="JetBrains Mono">
+            ACB · MSB 415V
+          </text>
+          <text x="296" y="122" textAnchor="middle" fill="#6EE7B7" fontSize="10" fontFamily="JetBrains Mono">
+            GEGANTI OC + EF (IDMT)
+          </text>
+          <text x="296" y="142" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontFamily="JetBrains Mono">
+            SERVICE · TEST · ISOLATED
+          </text>
+          <text x="296" y="158" textAnchor="middle" fill="#F59E0B" fontSize="9" fontFamily="JetBrains Mono">
+            SHUNT TRIP + UVR
+          </text>
+
+          <text x="200" y="204" textAnchor="middle" fill="#94A3B8" fontSize="9.5" fontFamily="JetBrains Mono">
+            PENCAWANG 11kV/415V · DISKRIMINASI PERLINDUNGAN & PTW
+          </text>
+        </svg>
+      );
+
+    case 'plc_vfd_solar':
+      return (
+        <svg viewBox="0 0 400 240" className="w-full h-full" aria-label="Automasi PLC, VFD dan Solar PV">
+          <rect x="18" y="18" width="364" height="204" rx="8" fill="#0B1120" stroke="#334155" />
+          {/* PLC Ladder Box */}
+          <rect x="34" y="40" width="154" height="84" rx="6" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.8" />
+          <text x="111" y="60" textAnchor="middle" fill="#7DD3FC" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            PLC LADDER LOGIC
+          </text>
+          <text x="111" y="82" textAnchor="middle" fill="#E2E8F0" fontSize="10" fontFamily="JetBrains Mono">
+            ─| |─ X1 ─|/|─ X2 ─(Y0)
+          </text>
+          <text x="111" y="104" textAnchor="middle" fill="#94A3B8" fontSize="9" fontFamily="JetBrains Mono">
+            E-STOP NC FAIL-SAFE · TON
+          </text>
+
+          {/* VFD Box */}
+          <rect x="210" y="40" width="154" height="84" rx="6" fill="#1E293B" stroke="#F59E0B" strokeWidth="1.8" />
+          <text x="287" y="60" textAnchor="middle" fill="#FDE68A" fontSize="10.5" fontWeight="bold" fontFamily="JetBrains Mono">
+            VFD / INVERTER
+          </text>
+          <text x="287" y="82" textAnchor="middle" fill="#E2E8F0" fontSize="10" fontFamily="JetBrains Mono">
+            ns = 120f / p · V/f MALAR
+          </text>
+          <text x="287" y="104" textAnchor="middle" fill="#94A3B8" fontSize="9" fontFamily="JetBrains Mono">
+            DC BUS ~587V · P ∝ N³
+          </text>
+
+          {/* Solar + ATS Bar */}
+          <rect x="34" y="142" width="330" height="58" rx="6" fill="#0F172A" stroke="#10B981" strokeWidth="1.8" />
+          <text x="199" y="166" textAnchor="middle" fill="#6EE7B7" fontSize="11" fontWeight="bold" fontFamily="JetBrains Mono">
+            SOLAR PV (ANTI-ISLANDING + DC ISOLATOR)
+          </text>
+          <text x="199" y="184" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontFamily="JetBrains Mono">
+            ATS INTERLOCK: TNB ↔ GENSET (TIADA REVERSE POWER)
           </text>
         </svg>
       );

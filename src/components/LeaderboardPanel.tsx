@@ -38,7 +38,10 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   }, [collegeFilteredPlayers]);
 
   const completedUsers = useMemo(
-    () => sortedPlayers.filter((p) => p.finalCompleted && p.completedCUsCount >= 4),
+    () =>
+      sortedPlayers.filter(
+        (p) => p.finalCompleted || (p.completedLevels && p.completedLevels.length > 0)
+      ),
     [sortedPlayers]
   );
 
@@ -102,7 +105,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
           <Crown className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>
             <strong className="font-mono-tech text-emerald-400 tabular-nums">{completedUsers.length}</strong>{' '}
-            Tamat Tahap 2
+            Tamat Cabaran
           </span>
         </div>
       </div>
@@ -129,7 +132,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          Tamat Semua CU ({completedUsers.length})
+          Tamat Tahap ({completedUsers.length})
         </button>
       </div>
 
@@ -140,7 +143,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
             <Award className="w-7 h-7 text-slate-600 mx-auto" />
             <p className="text-xs text-slate-400 leading-relaxed">
               {tab === 'completed'
-                ? 'Belum ada peserta bagi kolej ini yang menamatkan kesemua 4 CU dan Cabaran Akhir Tahap 2.'
+                ? 'Belum ada peserta bagi kolej ini yang menamatkan mana-mana Cabaran Akhir Tahap 2, 3 atau 4.'
                 : 'Belum ada peserta berdaftar bagi pilihan kolej ini.'}
             </p>
           </div>
@@ -193,18 +196,27 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
                     <span className="truncate">{player.collegeName || player.cohort}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-tech shrink-0">
-                      {player.completedCUsCount}/4 CU
+                      {player.completedCUsCount}/12 CU
                     </span>
                   </div>
-                  {player.instructorName && (
+                  {(player.className || player.instructorName) && (
                     <div className="text-[10px] text-slate-500 truncate">
-                      Pengajar: {player.instructorName}
+                      {player.className
+                        ? `Kelas: ${player.className}`
+                        : `Pengajar: ${player.instructorName}`}
                     </div>
                   )}
-                  {player.finalCompleted && (
+                  {(player.finalCompleted || (player.completedLevels && player.completedLevels.length > 0)) && (
                     <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 mt-0.5">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>Tamat Tahap 2</span>
+                      <span>
+                        Tamat{' '}
+                        {player.completedLevels && player.completedLevels.length > 0
+                          ? player.completedLevels
+                              .map((l) => l.replace('T', 'Tahap '))
+                              .join(' · ')
+                          : 'Tahap 2'}
+                      </span>
                     </div>
                   )}
                 </div>

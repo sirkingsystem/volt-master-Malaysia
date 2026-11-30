@@ -6,12 +6,6 @@ import {
   handleAdminClaim,
   handleAdminLogin,
   handleAdminStatus,
-  handleCreateInstructor,
-  handleDeleteInstructor,
-  handleInstructorLogin,
-  handleInstructorMe,
-  handleListInstructors,
-  handleUpdateInstructorPassword,
 } from './api/_lib/authCore.ts';
 
 const PORT = 3000;
@@ -44,48 +38,6 @@ app.post('/api/admin/claim', async (req: Request, res: Response) => {
 
 app.post('/api/admin/login', async (req: Request, res: Response) => {
   const result = await handleAdminLogin(bodyObject(req));
-  res.status(result.status).json(result.body);
-});
-
-// --- INSTRUCTOR ACCOUNT MANAGEMENT (MASTER ADMIN ONLY) ---
-app.get('/api/instructors', async (req: Request, res: Response) => {
-  const result = await handleListInstructors(req.headers.authorization);
-  res.status(result.status).json(result.body);
-});
-
-app.post('/api/instructors', async (req: Request, res: Response) => {
-  const result = await handleCreateInstructor(
-    req.headers.authorization,
-    bodyObject(req)
-  );
-  res.status(result.status).json(result.body);
-});
-
-app.patch('/api/instructors/:instructorId/password', async (req: Request, res: Response) => {
-  const result = await handleUpdateInstructorPassword(
-    req.headers.authorization,
-    req.params.instructorId || '',
-    bodyObject(req)
-  );
-  res.status(result.status).json(result.body);
-});
-
-app.delete('/api/instructors/:instructorId', async (req: Request, res: Response) => {
-  const result = await handleDeleteInstructor(
-    req.headers.authorization,
-    req.params.instructorId || ''
-  );
-  res.status(result.status).json(result.body);
-});
-
-// --- INSTRUCTOR LOGIN ---
-app.post('/api/instructor/login', async (req: Request, res: Response) => {
-  const result = await handleInstructorLogin(bodyObject(req));
-  res.status(result.status).json(result.body);
-});
-
-app.get('/api/instructor/me', (req: Request, res: Response) => {
-  const result = handleInstructorMe(req.headers.authorization);
   res.status(result.status).json(result.body);
 });
 

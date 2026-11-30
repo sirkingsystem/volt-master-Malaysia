@@ -42,6 +42,8 @@ function shuffleQuestionsOptions(questions: QuizQuestion[]): QuizQuestion[] {
 interface QuizArenaProps {
   activity: WorkActivity;
   isFinal: boolean;
+  levelLabel?: string;
+  systemLabel?: string;
   onComplete: (result: {
     activity: WorkActivity;
     score: number;
@@ -58,6 +60,8 @@ const QUESTION_TIME_SEC = 25;
 export const QuizArena: React.FC<QuizArenaProps> = ({
   activity,
   isFinal,
+  levelLabel,
+  systemLabel,
   onComplete,
   onExit,
 }) => {
@@ -221,12 +225,13 @@ export const QuizArena: React.FC<QuizArenaProps> = ({
             </div>
 
             <div className="text-xs text-slate-400">
+              {levelLabel ? `${levelLabel} · ` : ''}
               {activity.cuId} · {activity.code}
             </div>
             <h2 className="text-2xl font-bold text-slate-50">
               {passed
                 ? isFinal
-                  ? 'Tahniah! Lulus Cabaran Akhir Tahap 2'
+                  ? `Tahniah! Lulus Cabaran Akhir ${levelLabel || ''}`.trim()
                   : 'Tahniah! Tajuk Diselesaikan'
                 : 'Belum Mencapai Had Lulus'}
             </h2>
@@ -355,6 +360,7 @@ export const QuizArena: React.FC<QuizArenaProps> = ({
               type={currentQ.diagramType}
               label={currentQ.diagramLabel}
               highlight={currentQ.diagramHighlight}
+              systemLabel={systemLabel}
             />
 
             <div className="bg-[#111827] border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3">

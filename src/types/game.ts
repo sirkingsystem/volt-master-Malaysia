@@ -9,8 +9,8 @@ export const BLUEPRINT_LIMITS = {
   collegeIdMaxLength: 64,
   collegeNameMinLength: 2,
   collegeNameMaxLength: 80,
-  instructorNameMinLength: 2,
-  instructorNameMaxLength: 80,
+  classNameMinLength: 2,
+  classNameMaxLength: 80,
   displayNameMinLength: 2,
   displayNameMaxLength: 40,
   cohortMinLength: 2,
@@ -18,11 +18,13 @@ export const BLUEPRINT_LIMITS = {
   selfieMinLength: 50,
   selfieMaxLength: 60000,
   selfiePattern: /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/,
-  maxTopicsCount: 13,
-  maxCUsCount: 4,
-  maxTotalScore: 100000,
-  maxFinalScore: 10000,
+  maxTopicsCount: 37,
+  maxCUsCount: 12,
+  maxTotalScore: 300000,
+  maxFinalScore: 30000,
 } as const;
+
+export type LevelId = 'T2' | 'T3' | 'T4';
 
 export type DiagramType =
   | 'schematic_symbols'
@@ -36,7 +38,13 @@ export type DiagramType =
   | 'loto_safety'
   | 'dol_ladder'
   | 'motor_terminals'
-  | 'clamp_meter';
+  | 'clamp_meter'
+  | 'three_phase_supply'
+  | 'star_delta_starter'
+  | 'forward_reverse'
+  | 'power_factor'
+  | 'hv_substation'
+  | 'plc_vfd_solar';
 
 export interface QuizQuestion {
   id: string;
@@ -64,6 +72,7 @@ export interface WorkActivity {
 
 export interface CompetencyUnit {
   id: string;
+  levelId?: LevelId;
   code: string;
   nossCode: string;
   title: string;
@@ -71,6 +80,18 @@ export interface CompetencyUnit {
   summary: string;
   emblemImage: string;
   workActivities: WorkActivity[];
+}
+
+export interface LearningLevel {
+  id: LevelId;
+  levelNumber: 2 | 3 | 4;
+  shortLabel: string;
+  nossCode: string;
+  title: string;
+  subtitle: string;
+  voltageSystemLabel: string;
+  competencyUnits: CompetencyUnit[];
+  finalChallenge: WorkActivity;
 }
 
 export interface College {
@@ -83,28 +104,13 @@ export interface College {
   updatedAt: Timestamp;
 }
 
-export interface InstructorAccount {
-  instructorId: string;
-  instructorName: string;
-  collegeId: string;
-  collegeName: string;
-  active: boolean;
-  createdAt: string;
-}
-
-export interface InstructorSession {
-  instructorId: string;
-  instructorName: string;
-  collegeId: string;
-  collegeName: string;
-}
-
 export interface PlayerPublicProfile {
   uid: string;
   displayName: string;
   cohort: string;
   collegeId?: string;
   collegeName?: string;
+  className?: string;
   instructorName?: string;
   selfieDataUrl: string;
   selfieVerified: boolean;
@@ -116,6 +122,7 @@ export interface PlayerPublicProfile {
   bestStreak: number;
   completedTopics: string[];
   completedCUs: string[];
+  completedLevels?: string[];
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -136,5 +143,4 @@ export type AppScreen =
   | 'SELFIE_REGISTER'
   | 'HUB'
   | 'PLAYING'
-  | 'ADMIN'
-  | 'INSTRUCTOR';
+  | 'ADMIN';

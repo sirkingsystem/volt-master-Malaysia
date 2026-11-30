@@ -73,7 +73,7 @@
     },
     "PlayerPublicProfile": {
       "title": "PlayerPublicProfile",
-      "description": "Public game profile and real-time leaderboard progression for a registered F432-005-2 trainee with live camera selfie verification and college separation.",
+      "description": "Public game profile and real-time leaderboard progression for a registered VoltMaster (Tahap 2, 3 & 4) trainee with live camera selfie verification and college separation.",
       "type": "object",
       "properties": {
         "uid": {
@@ -106,9 +106,15 @@
           "minLength": 2,
           "maxLength": 80
         },
+        "className": {
+          "type": "string",
+          "description": "Class name entered by the trainee during registration.",
+          "minLength": 2,
+          "maxLength": 80
+        },
         "instructorName": {
           "type": "string",
-          "description": "Name of assigned instructor at the college.",
+          "description": "Legacy optional instructor name.",
           "minLength": 2,
           "maxLength": 80
         },
@@ -125,23 +131,23 @@
         },
         "totalScore": {
           "type": "integer",
-          "description": "Cumulative leaderboard score across all Work Activities and Final Challenge."
+          "description": "Cumulative leaderboard score across Tahap 2, Tahap 3, and Tahap 4 Work Activities and Final Challenges."
         },
         "completedTopicsCount": {
           "type": "integer",
-          "description": "Number of unique Work Activities (tajuk) passed out of 13."
+          "description": "Number of unique Work Activities (tajuk) passed across Tahap 2, 3, and 4 (max 37)."
         },
         "completedCUsCount": {
           "type": "integer",
-          "description": "Number of Competency Units (C01-C04) fully completed."
+          "description": "Number of Competency Units fully completed across Tahap 2, 3, and 4 (max 12)."
         },
         "finalCompleted": {
           "type": "boolean",
-          "description": "Whether the player has passed the Final Integrated Tahap 2 Challenge."
+          "description": "Whether the player has passed at least one Final Integrated Challenge."
         },
         "finalScore": {
           "type": "integer",
-          "description": "Best score achieved on the Final Integrated Challenge."
+          "description": "Combined best scores achieved across Final Integrated Challenges."
         },
         "bestStreak": {
           "type": "integer",
@@ -149,11 +155,15 @@
         },
         "completedTopics": {
           "type": "array",
-          "description": "List of passed Work Activity IDs (max 13)."
+          "description": "List of passed Work Activity IDs across all levels (max 37)."
         },
         "completedCUs": {
           "type": "array",
-          "description": "List of fully completed CU IDs (max 4)."
+          "description": "List of fully completed CU IDs across all levels (max 12)."
+        },
+        "completedLevels": {
+          "type": "array",
+          "description": "Optional list of completed NOSS level IDs (e.g. T2, T3, T4, max 3)."
         },
         "createdAt": {
           "type": "string",
@@ -172,7 +182,6 @@
         "cohort",
         "collegeId",
         "collegeName",
-        "instructorName",
         "selfieDataUrl",
         "selfieVerified",
         "totalScore",

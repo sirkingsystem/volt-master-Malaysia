@@ -27,7 +27,7 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
 
   const activeColleges = useMemo(
-    () => colleges.filter((c) => c.active && c.instructors.length > 0),
+    () => colleges.filter((c) => c.active),
     [colleges]
   );
 
@@ -38,16 +38,14 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
     (user.displayName || '').slice(0, BLUEPRINT_LIMITS.displayNameMaxLength)
   );
   const [selectedCollegeId, setSelectedCollegeId] = useState<string>('');
-  const [selectedInstructor, setSelectedInstructor] = useState<string>('');
+  const [classNameInput, setClassNameInput] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
 
-  // Auto-select first active college and its first instructor when colleges load
+  // Auto-select first active college when colleges load
   useEffect(() => {
     if (activeColleges.length > 0 && !activeColleges.some((c) => c.id === selectedCollegeId)) {
-      const first = activeColleges[0];
-      setSelectedCollegeId(first.id);
-      setSelectedInstructor(first.instructors[0] || '');
+      setSelectedCollegeId(activeColleges[0].id);
     }
   }, [activeColleges, selectedCollegeId]);
 
@@ -55,12 +53,6 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
     () => activeColleges.find((c) => c.id === selectedCollegeId) || null,
     [activeColleges, selectedCollegeId]
   );
-
-  useEffect(() => {
-    if (selectedCollege && !selectedCollege.instructors.includes(selectedInstructor)) {
-      setSelectedInstructor(selectedCollege.instructors[0] || '');
-    }
-  }, [selectedCollege, selectedInstructor]);
 
   const stopStream = (): void => {
     if (streamRef.current) {
@@ -187,8 +179,14 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
       return;
     }
 
-    if (!selectedInstructor) {
-      setFormError('Sila pilih nama pengajar anda di kolej tersebut.');
+    const trimmedClassName = classNameInput.trim();
+    if (
+      trimmedClassName.length < BLUEPRINT_LIMITS.classNameMinLength ||
+      trimmedClassName.length > BLUEPRINT_LIMITS.classNameMaxLength
+    ) {
+      setFormError(
+        `Nama kelas mestilah antara ${BLUEPRINT_LIMITS.classNameMinLength} hingga ${BLUEPRINT_LIMITS.classNameMaxLength} aksara.`
+      );
       return;
     }
 
@@ -197,7 +195,7 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
       return;
     }
 
-    const cohortLabel = `${selectedCollege.name} · ${selectedInstructor}`.slice(
+    const cohortLabel = `${selectedCollege.name} · ${trimmedClassName}`.slice(
       0,
       BLUEPRINT_LIMITS.cohortMaxLength
     );
@@ -214,7 +212,7 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
         cohort: cohortLabel,
         collegeId: selectedCollege.id,
         collegeName: selectedCollege.name,
-        instructorName: selectedInstructor,
+        className: trimmedClassName,
         selfieDataUrl: capturedDataUrl,
         selfieVerified: true,
         totalScore: 0,
@@ -225,6 +223,7 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
         bestStreak: 0,
         completedTopics: [],
         completedCUs: [],
+        completedLevels: [],
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -335,7 +334,7 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
         <form onSubmit={(e) => void handleSubmit(e)} className="md:col-span-6 p-6 flex flex-col justify-between gap-6">
           <div className="space-y-5">
             <div>
-              <span className="text-xs text-slate-400">NOSS F432-005-2 · Pendaftaran Pelatih</span>
+              <span className="text-xs text-slate-400">NOSS Tahap 2, 3 & 4 · Pendaftaran Pelatih</span>
               <h1 className="text-2xl font-bold text-slate-50 mt-1 text-balance">
                 Pilih Kolej & Lengkapkan Profil
               </h1>
@@ -348,7 +347,7 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
                   <span>Senarai Kolej Belum Ditetapkan</span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Master Admin perlu menetapkan senarai nama kolej dan pengajar terlebih dahulu sebelum pelatih boleh mendaftar.
+                  Master Admin perlu menetapkan senarai nama kolej terlebih dahulu sebelum pelatih boleh mendaftar.
                 </p>
                 {isMasterAdmin && (
                   <button
@@ -400,25 +399,22 @@ export const LiveSelfieRegistration: React.FC<LiveSelfieRegistrationProps> = ({
                   </select>
                 </div>
 
-                {selectedCollege && (
-                  <div>
-                    <label htmlFor="instructorSelect" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Nama Pengajar ({selectedCollege.name})
-                    </label>
-                    <select
-                      id="instructorSelect"
-                      value={selectedInstructor}
-                      onChange={(e) => setSelectedInstructor(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-[#090E1A] border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-400"
-                    >
-                      {selectedCollege.instructors.map((inst) => (
-                        <option key={inst} value={inst}>
-                          {inst}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                <div>
+                  <label htmlFor="classNameInput" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Nama Kelas
+                  </label>
+                  <input
+                    id="classNameInput"
+                    type="text"
+                    required
+                    minLength={BLUEPRINT_LIMITS.classNameMinLength}
+                    maxLength={BLUEPRINT_LIMITS.classNameMaxLength}
+                    value={classNameInput}
+                    onChange={(e) => setClassNameInput(e.target.value)}
+                    placeholder="Contoh: PW2 Kelas A / 2 Elektrik 1"
+                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#090E1A] border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-400"
+                  />
+                </div>
 
                 <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-start gap-3">
                   <ShieldCheck

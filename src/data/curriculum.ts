@@ -1,4 +1,6 @@
-import { CompetencyUnit, QuizQuestion, WorkActivity } from '../types/game';
+import { CompetencyUnit, LearningLevel, LevelId, WorkActivity } from '../types/game';
+import { FINAL_CHALLENGE_T3, TAHAP3_COMPETENCY_UNITS } from './curriculumLevel3';
+import { FINAL_CHALLENGE_T4, TAHAP4_COMPETENCY_UNITS } from './curriculumLevel4';
 
 export const HERO_ARENA_IMAGE = '/src/assets/images/hero_electrical_arena_1796001229083.jpg';
 export const FINAL_CREST_IMAGE = '/src/assets/images/cu_final_emblem_1796001230658.jpg';
@@ -6,6 +8,7 @@ export const FINAL_CREST_IMAGE = '/src/assets/images/cu_final_emblem_17960012306
 export const COMPETENCY_UNITS: CompetencyUnit[] = [
   {
     id: 'C01',
+    levelId: 'T2',
     code: 'CU 01',
     nossCode: 'F432-005-2:2019-C01',
     title: 'Lukisan Satu Fasa',
@@ -1705,3 +1708,56 @@ export const FINAL_CHALLENGE: WorkActivity = {
     },
   ],
 };
+
+export const LEARNING_LEVELS: LearningLevel[] = [
+  {
+    id: 'T2',
+    levelNumber: 2,
+    shortLabel: 'Tahap 2',
+    nossCode: 'F432-005-2:2019',
+    title: 'Pemasangan & Penyelenggaraan Elektrik Satu Fasa',
+    subtitle: 'Lukisan, pendawaian domestik 240V, ujian keselamatan & pemula motor DOL 1-fasa.',
+    voltageSystemLabel: '240V · 50Hz · 1-FASA',
+    competencyUnits: COMPETENCY_UNITS,
+    finalChallenge: FINAL_CHALLENGE,
+  },
+  {
+    id: 'T3',
+    levelNumber: 3,
+    shortLabel: 'Tahap 3',
+    nossCode: 'F432-005-3:2019',
+    title: 'Pemasangan & Penyelenggaraan Elektrik Tiga Fasa',
+    subtitle: 'Papan Suis Kecil (SSB), sesalur logam, ujian urutan fasa & pemula Mara-Songsang / Star-Delta.',
+    voltageSystemLabel: '415V · 50Hz · 3-FASA',
+    competencyUnits: TAHAP3_COMPETENCY_UNITS,
+    finalChallenge: FINAL_CHALLENGE_T3,
+  },
+  {
+    id: 'T4',
+    levelNumber: 4,
+    shortLabel: 'Tahap 4',
+    nossCode: 'F432-005-4:2019 · DKM',
+    title: 'Reka Bentuk, Penyeliaan & Kejuruteraan Sistem Elektrik',
+    subtitle: 'Faktor kuasa APFC, ACB/MSB, pengubah 11kV/415V, geganti OC/EF, PLC/VFD, Solar PV & Perundangan ST.',
+    voltageSystemLabel: '11kV / 415V · DKM TAHAP 4',
+    competencyUnits: TAHAP4_COMPETENCY_UNITS,
+    finalChallenge: FINAL_CHALLENGE_T4,
+  },
+];
+
+export const ALL_COMPETENCY_UNITS: CompetencyUnit[] = LEARNING_LEVELS.flatMap(
+  (lvl) => lvl.competencyUnits
+);
+
+export const ALL_WORK_ACTIVITIES_ALL_LEVELS: WorkActivity[] = ALL_COMPETENCY_UNITS.flatMap(
+  (cu) => cu.workActivities
+);
+
+export const ALL_FINAL_CHALLENGES: WorkActivity[] = LEARNING_LEVELS.map(
+  (lvl) => lvl.finalChallenge
+);
+
+export const FINAL_CHALLENGE_BY_ID: Record<string, LevelId> = Object.fromEntries(
+  LEARNING_LEVELS.map((lvl) => [lvl.finalChallenge.id, lvl.id])
+) as Record<string, LevelId>;
+

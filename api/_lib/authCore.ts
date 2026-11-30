@@ -5,11 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 export interface SessionPayload {
-  role: 'master_admin' | 'instructor';
+  role: 'master_admin';
   sub: string;
   name: string;
-  collegeId?: string;
-  collegeName?: string;
   exp: number;
 }
 
@@ -25,20 +23,8 @@ interface AdminClaimRecord {
   claimed_at: string;
 }
 
-interface InstructorRecord {
-  instructor_id: string;
-  instructor_name: string;
-  college_id: string;
-  college_name: string;
-  salt: string;
-  password_hash: string;
-  active: number;
-  created_at: string;
-}
-
 interface SqliteStatement {
   get: (...params: Array<string | number>) => unknown;
-  all: (...params: Array<string | number>) => unknown[];
   run: (...params: Array<string | number>) => { changes: number };
 }
 
@@ -50,11 +36,6 @@ interface SqliteDatabaseLike {
 interface AuthStore {
   getAdminClaim: () => AdminClaimRecord | undefined;
   createAdminClaim: (record: AdminClaimRecord) => void;
-  listInstructors: () => Array<Omit<InstructorRecord, 'salt' | 'password_hash'>>;
-  getInstructorById: (instructorId: string) => InstructorRecord | undefined;
-  createInstructor: (record: InstructorRecord) => void;
-  updateInstructorPassword: (instructorId: string, salt: string, passwordHash: string) => boolean;
-  deleteInstructor: (instructorId: string) => void;
 }
 
 function resolveSessionSecret(): string {
@@ -121,17 +102,6 @@ async function initAuthStore(): Promise<AuthStore> {
         password_hash TEXT NOT NULL,
         claimed_at TEXT NOT NULL
       );
-
-      CREATE TABLE IF NOT EXISTS instructors (
-        instructor_id TEXT PRIMARY KEY,
-        instructor_name TEXT NOT NULL,
-        college_id TEXT NOT NULL,
-        college_name TEXT NOT NULL,
-        salt TEXT NOT NULL,
-        password_hash TEXT NOT NULL,
-        active INTEGER NOT NULL DEFAULT 1,
-        created_at TEXT NOT NULL
-      );
     `);
 
     return {
@@ -144,62 +114,23 @@ async function initAuthStore(): Promise<AuthStore> {
           'INSERT INTO admin_claim (id, admin_id, salt, password_hash, claimed_at) VALUES (1, ?, ?, ?, ?)'
         ).run(record.admin_id, record.salt, record.password_hash, record.claimed_at);
       },
-      listInstructors: () =>
-        db
-          .prepare(
-            'SELECT instructor_id, instructor_name, college_id, college_name, active, created_at FROM instructors ORDER BY created_at DESC'
-          )
-          .all() as Array<Omit<InstructorRecord, 'salt' | 'password_hash'>>,
-      getInstructorById: (instructorId) =>
-        db
-          .prepare(
-            'SELECT instructor_id, instructor_name, college_id, college_name, salt, password_hash, active, created_at FROM instructors WHERE instructor_id = ?'
-          )
-          .get(instructorId) as InstructorRecord | undefined,
-      createInstructor: (record) => {
-        db.prepare(
-          'INSERT INTO instructors (instructor_id, instructor_name, college_id, college_name, salt, password_hash, active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
-        ).run(
-          record.instructor_id,
-          record.instructor_name,
-          record.college_id,
-          record.college_name,
-          record.salt,
-          record.password_hash,
-          record.created_at
-        );
-      },
-      updateInstructorPassword: (instructorId, salt, passwordHash) => {
-        const res = db
-          .prepare('UPDATE instructors SET salt = ?, password_hash = ? WHERE instructor_id = ?')
-          .run(salt, passwordHash, instructorId);
-        return res.changes > 0;
-      },
-      deleteInstructor: (instructorId) => {
-        db.prepare('DELETE FROM instructors WHERE instructor_id = ?').run(instructorId);
-      },
     };
   } catch {
-    // Fallback file-backed store when node:sqlite is unavailable in older Node runtimes
     const jsonPath = path.join(dataDir, 'auth-store.json');
     interface JsonData {
       adminClaim: AdminClaimRecord | null;
-      instructors: Record<string, InstructorRecord>;
     }
 
     const readJson = (): JsonData => {
       try {
         if (fs.existsSync(jsonPath)) {
           const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf8')) as Partial<JsonData>;
-          return {
-            adminClaim: parsed.adminClaim || null,
-            instructors: parsed.instructors || {},
-          };
+          return { adminClaim: parsed.adminClaim || null };
         }
       } catch {
-        // Ignore malformed fallback file and reset cleanly
+        // Ignore malformed fallback file
       }
-      return { adminClaim: null, instructors: {} };
+      return { adminClaim: null };
     };
 
     const writeJson = (data: JsonData): void => {
@@ -209,42 +140,7 @@ async function initAuthStore(): Promise<AuthStore> {
     return {
       getAdminClaim: () => readJson().adminClaim || undefined,
       createAdminClaim: (record) => {
-        const data = readJson();
-        data.adminClaim = record;
-        writeJson(data);
-      },
-      listInstructors: () => {
-        const data = readJson();
-        return Object.values(data.instructors)
-          .sort((a, b) => b.created_at.localeCompare(a.created_at))
-          .map((r) => ({
-            instructor_id: r.instructor_id,
-            instructor_name: r.instructor_name,
-            college_id: r.college_id,
-            college_name: r.college_name,
-            active: r.active,
-            created_at: r.created_at,
-          }));
-      },
-      getInstructorById: (instructorId) => readJson().instructors[instructorId],
-      createInstructor: (record) => {
-        const data = readJson();
-        data.instructors[record.instructor_id] = record;
-        writeJson(data);
-      },
-      updateInstructorPassword: (instructorId, salt, passwordHash) => {
-        const data = readJson();
-        const existing = data.instructors[instructorId];
-        if (!existing) return false;
-        existing.salt = salt;
-        existing.password_hash = passwordHash;
-        writeJson(data);
-        return true;
-      },
-      deleteInstructor: (instructorId) => {
-        const data = readJson();
-        delete data.instructors[instructorId];
-        writeJson(data);
+        writeJson({ adminClaim: record });
       },
     };
   }
@@ -289,7 +185,7 @@ function signToken(payload: Omit<SessionPayload, 'exp'>): string {
   return `${encoded}.${signature}`;
 }
 
-function verifyToken(token: string): SessionPayload | null {
+export function verifyToken(token: string): SessionPayload | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encoded, signature] = parts;
@@ -303,50 +199,18 @@ function verifyToken(token: string): SessionPayload | null {
     const payload = JSON.parse(
       Buffer.from(encoded, 'base64url').toString('utf8')
     ) as SessionPayload;
-    if (!payload || typeof payload.exp !== 'number' || payload.exp < Date.now()) {
+    if (
+      !payload ||
+      payload.role !== 'master_admin' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp < Date.now()
+    ) {
       return null;
     }
     return payload;
   } catch {
     return null;
   }
-}
-
-export function authenticateHeader(
-  authHeader: string | undefined,
-  requiredRole: 'master_admin' | 'instructor' | 'any'
-): { ok: true; session: SessionPayload } | { ok: false; response: ApiResult } {
-  const header = typeof authHeader === 'string' ? authHeader : '';
-  if (!header.startsWith('Bearer ')) {
-    return {
-      ok: false,
-      response: { status: 401, body: { error: 'Pengesahan sesi diperlukan.' } },
-    };
-  }
-  const token = header.slice('Bearer '.length).trim();
-  const payload = verifyToken(token);
-  if (!payload) {
-    return {
-      ok: false,
-      response: { status: 401, body: { error: 'Sesi telah tamat atau tidak sah.' } },
-    };
-  }
-  if (requiredRole !== 'any' && payload.role !== requiredRole) {
-    return {
-      ok: false,
-      response: { status: 403, body: { error: 'Akses ditolak untuk peranan ini.' } },
-    };
-  }
-  return { ok: true, session: payload };
-}
-
-function isValidAccountId(id: string): boolean {
-  return (
-    /^[a-zA-Z0-9._-]{3,40}$/.test(id) &&
-    !id.includes('..') &&
-    !id.startsWith('.') &&
-    !id.endsWith('.')
-  );
 }
 
 export async function handleAdminStatus(): Promise<ApiResult> {
@@ -480,224 +344,5 @@ export async function handleAdminLogin(
   return {
     status: 200,
     body: { token, adminId: fixedId },
-  };
-}
-
-export async function handleListInstructors(
-  authHeader: string | undefined
-): Promise<ApiResult> {
-  const auth = authenticateHeader(authHeader, 'master_admin');
-  if (!auth.ok) return auth.response;
-
-  const store = await getStore();
-  const rows = store.listInstructors();
-
-  return {
-    status: 200,
-    body: {
-      instructors: rows.map((r) => ({
-        instructorId: r.instructor_id,
-        instructorName: r.instructor_name,
-        collegeId: r.college_id,
-        collegeName: r.college_name,
-        active: Boolean(r.active),
-        createdAt: r.created_at,
-      })),
-    },
-  };
-}
-
-export async function handleCreateInstructor(
-  authHeader: string | undefined,
-  body: Record<string, unknown>
-): Promise<ApiResult> {
-  const auth = authenticateHeader(authHeader, 'master_admin');
-  if (!auth.ok) return auth.response;
-
-  const instructorId =
-    typeof body.instructorId === 'string' ? body.instructorId.trim() : '';
-  const instructorName =
-    typeof body.instructorName === 'string' ? body.instructorName.trim() : '';
-  const collegeId =
-    typeof body.collegeId === 'string' ? body.collegeId.trim() : '';
-  const collegeName =
-    typeof body.collegeName === 'string' ? body.collegeName.trim() : '';
-  const password = typeof body.password === 'string' ? body.password : '';
-
-  if (!isValidAccountId(instructorId)) {
-    return {
-      status: 400,
-      body: {
-        error: 'ID Pengajar mestilah 3–40 aksara (huruf, nombor, _ atau -).',
-      },
-    };
-  }
-  if (instructorName.length < 2 || instructorName.length > 80) {
-    return {
-      status: 400,
-      body: { error: 'Nama pengajar mestilah 2–80 aksara.' },
-    };
-  }
-  if (!isValidAccountId(collegeId) || collegeName.length < 2 || collegeName.length > 80) {
-    return {
-      status: 400,
-      body: { error: 'Kolej yang dipilih tidak sah.' },
-    };
-  }
-  if (password.length < 6 || password.length > 100) {
-    return {
-      status: 400,
-      body: { error: 'Kata laluan pengajar mestilah 6–100 aksara.' },
-    };
-  }
-
-  const store = await getStore();
-  if (store.getInstructorById(instructorId)) {
-    return {
-      status: 409,
-      body: { error: `ID Pengajar "${instructorId}" telah wujud.` },
-    };
-  }
-
-  const { salt, hash } = hashPassword(password);
-  const createdAt = new Date().toISOString();
-
-  store.createInstructor({
-    instructor_id: instructorId,
-    instructor_name: instructorName,
-    college_id: collegeId,
-    college_name: collegeName,
-    salt,
-    password_hash: hash,
-    active: 1,
-    created_at: createdAt,
-  });
-
-  return {
-    status: 201,
-    body: {
-      instructor: {
-        instructorId,
-        instructorName,
-        collegeId,
-        collegeName,
-        active: true,
-        createdAt,
-      },
-    },
-  };
-}
-
-export async function handleUpdateInstructorPassword(
-  authHeader: string | undefined,
-  rawInstructorId: string,
-  body: Record<string, unknown>
-): Promise<ApiResult> {
-  const auth = authenticateHeader(authHeader, 'master_admin');
-  if (!auth.ok) return auth.response;
-
-  const instructorId = rawInstructorId.trim();
-  const password = typeof body.password === 'string' ? body.password : '';
-
-  if (!isValidAccountId(instructorId)) {
-    return { status: 400, body: { error: 'ID Pengajar tidak sah.' } };
-  }
-  if (password.length < 6 || password.length > 100) {
-    return {
-      status: 400,
-      body: { error: 'Kata laluan baharu mestilah 6–100 aksara.' },
-    };
-  }
-
-  const store = await getStore();
-  const { salt, hash } = hashPassword(password);
-  const updated = store.updateInstructorPassword(instructorId, salt, hash);
-  if (!updated) {
-    return { status: 404, body: { error: 'ID Pengajar tidak dijumpai.' } };
-  }
-
-  return { status: 200, body: { updated: true } };
-}
-
-export async function handleDeleteInstructor(
-  authHeader: string | undefined,
-  rawInstructorId: string
-): Promise<ApiResult> {
-  const auth = authenticateHeader(authHeader, 'master_admin');
-  if (!auth.ok) return auth.response;
-
-  const instructorId = rawInstructorId.trim();
-  if (!isValidAccountId(instructorId)) {
-    return { status: 400, body: { error: 'ID Pengajar tidak sah.' } };
-  }
-
-  const store = await getStore();
-  store.deleteInstructor(instructorId);
-
-  return { status: 200, body: { deleted: true } };
-}
-
-export async function handleInstructorLogin(
-  body: Record<string, unknown>
-): Promise<ApiResult> {
-  const instructorId =
-    typeof body.instructorId === 'string' ? body.instructorId.trim() : '';
-  const password = typeof body.password === 'string' ? body.password : '';
-
-  if (!instructorId || !password) {
-    return {
-      status: 400,
-      body: { error: 'Sila masukkan ID Pengajar dan kata laluan.' },
-    };
-  }
-
-  const store = await getStore();
-  const row = store.getInstructorById(instructorId);
-
-  if (!row || !row.active || !verifyScrypt(password, row.salt, row.password_hash)) {
-    return {
-      status: 401,
-      body: { error: 'ID Pengajar atau kata laluan tidak sah.' },
-    };
-  }
-
-  const token = signToken({
-    role: 'instructor',
-    sub: row.instructor_id,
-    name: row.instructor_name,
-    collegeId: row.college_id,
-    collegeName: row.college_name,
-  });
-
-  return {
-    status: 200,
-    body: {
-      token,
-      instructor: {
-        instructorId: row.instructor_id,
-        instructorName: row.instructor_name,
-        collegeId: row.college_id,
-        collegeName: row.college_name,
-      },
-    },
-  };
-}
-
-export function handleInstructorMe(
-  authHeader: string | undefined
-): ApiResult {
-  const auth = authenticateHeader(authHeader, 'instructor');
-  if (!auth.ok) return auth.response;
-
-  return {
-    status: 200,
-    body: {
-      instructor: {
-        instructorId: auth.session.sub,
-        instructorName: auth.session.name,
-        collegeId: auth.session.collegeId,
-        collegeName: auth.session.collegeName,
-      },
-    },
   };
 }

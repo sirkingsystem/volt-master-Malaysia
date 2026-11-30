@@ -21,7 +21,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Crown,
-  KeyRound,
   Lock,
   LogOut,
   Play,
@@ -33,18 +32,19 @@ import {
 } from 'lucide-react';
 import { auth, db, handleFirestoreError, OperationType } from './lib/firebase';
 import {
-  ALL_WORK_ACTIVITIES,
-  COMPETENCY_UNITS,
-  FINAL_CHALLENGE,
-  FINAL_CHALLENGE_ID,
+  ALL_COMPETENCY_UNITS,
+  ALL_FINAL_CHALLENGES,
+  ALL_WORK_ACTIVITIES_ALL_LEVELS,
+  FINAL_CHALLENGE_BY_ID,
   FINAL_CREST_IMAGE,
   HERO_ARENA_IMAGE,
+  LEARNING_LEVELS,
 } from './data/curriculum';
 import {
   AppScreen,
   BLUEPRINT_LIMITS,
   College,
-  InstructorSession,
+  LevelId,
   MASTER_ADMIN_EMAIL,
   MASTER_ADMIN_ID_DEFAULT,
   PlayerPublicProfile,
@@ -58,7 +58,6 @@ import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { QuizArena } from './components/QuizArena';
 import { MasterAdminPanel } from './components/MasterAdminPanel';
 import { StaffLoginModal } from './components/StaffLoginModal';
-import { InstructorPanel } from './components/InstructorPanel';
 
 function MainApp() {
   const [user, setUser] = useState<User | null>(null);
@@ -66,13 +65,10 @@ function MainApp() {
   const [authError, setAuthError] = useState<string>('');
   const [signingIn, setSigningIn] = useState<boolean>(false);
 
-  // Staff sessions kept strictly in JS/React memory (never localStorage)
+  // Master Admin session kept strictly in JS/React memory (never localStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminId, setAdminId] = useState<string>(MASTER_ADMIN_ID_DEFAULT);
-  const [instructorToken, setInstructorToken] = useState<string | null>(null);
-  const [instructorSession, setInstructorSession] = useState<InstructorSession | null>(null);
   const [showStaffModal, setShowStaffModal] = useState<boolean>(false);
-  const [staffModalTab, setStaffModalTab] = useState<'admin' | 'instructor'>('admin');
 
   const [hasAdminDoc, setHasAdminDoc] = useState<boolean>(false);
   const [colleges, setColleges] = useState<College[]>([]);
@@ -82,7 +78,9 @@ function MainApp() {
   const [topicProgress, setTopicProgress] = useState<Record<string, TopicProgressRecord>>({});
 
   const [screen, setScreen] = useState<AppScreen>('TITLE');
+  const [selectedLevelId, setSelectedLevelId] = useState<LevelId>('T2');
   const [activeActivity, setActiveActivity] = useState<WorkActivity | null>(null);
+  const [activeActivityLevelId, setActiveActivityLevelId] = useState<LevelId>('T2');
   const [selectedCUId, setSelectedCUId] = useState<string>('C01');
   const [muted, setMuted] = useState<boolean>(sound.isMuted());
 
@@ -104,7 +102,7 @@ function MainApp() {
         setTopicProgress({});
         setPlayers([]);
         setColleges([]);
-        setScreen((prev) => (prev === 'ADMIN' || prev === 'INSTRUCTOR' ? prev : 'TITLE'));
+        setScreen((prev) => (prev === 'ADMIN' ? prev : 'TITLE'));
       }
     });
     return () => unsub();
@@ -215,8 +213,7 @@ function MainApp() {
       profileChecked &&
       !myProfile &&
       screen !== 'SELFIE_REGISTER' &&
-      screen !== 'ADMIN' &&
-      screen !== 'INSTRUCTOR'
+      screen !== 'ADMIN'
     ) {
       setScreen('SELFIE_REGISTER');
     }
@@ -280,23 +277,13 @@ function MainApp() {
       setScreen('ADMIN');
       return;
     }
-    setStaffModalTab('admin');
     setShowStaffModal(true);
   };
 
-  const handleOpenInstructorGate = (): void => {
-    sound.playClick();
-    if (instructorToken && instructorSession) {
-      setScreen('INSTRUCTOR');
-      return;
-    }
-    setStaffModalTab('instructor');
-    setShowStaffModal(true);
-  };
-
-  const handleLaunchActivity = (activity: WorkActivity): void => {
+  const handleLaunchActivity = (activity: WorkActivity, levelId: LevelId): void => {
     sound.playClick();
     setActiveActivity(activity);
+    setActiveActivityLevelId(levelId);
     setScreen('PLAYING');
   };
 
@@ -331,19 +318,30 @@ function MainApp() {
       },
     };
 
-    const completedTopics = ALL_WORK_ACTIVITIES.filter(
+    const completedTopics = ALL_WORK_ACTIVITIES_ALL_LEVELS.filter(
       (wa) => nextProgressMap[wa.id]?.passed
     ).map((wa) => wa.id);
 
-    const completedCUs = COMPETENCY_UNITS.filter((cu) =>
+    const completedCUs = ALL_COMPETENCY_UNITS.filter((cu) =>
       cu.workActivities.every((wa) => completedTopics.includes(wa.id))
     ).map((cu) => cu.id);
 
-    const finalRecord = nextProgressMap[FINAL_CHALLENGE_ID];
-    const finalCompleted = Boolean(myProfile.finalCompleted || finalRecord?.passed);
+    const completedLevels = LEARNING_LEVELS.filter(
+      (lvl) =>
+        Boolean(nextProgressMap[lvl.finalChallenge.id]?.passed) ||
+        (lvl.id === 'T2' &&
+          Boolean(myProfile.finalCompleted) &&
+          (!myProfile.completedLevels || myProfile.completedLevels.includes('T2')))
+    ).map((lvl) => lvl.id);
+
+    const finalCompleted = completedLevels.length > 0 || Boolean(myProfile.finalCompleted);
+    const finalScoreRaw = ALL_FINAL_CHALLENGES.reduce(
+      (sum, fc) => sum + (nextProgressMap[fc.id]?.bestScore || 0),
+      0
+    );
     const finalScore = Math.min(
       BLUEPRINT_LIMITS.maxFinalScore,
-      Math.max(myProfile.finalScore || 0, finalRecord?.bestScore || 0)
+      Math.max(myProfile.finalScore || 0, finalScoreRaw)
     );
 
     const totalScoreRaw = Object.values(nextProgressMap).reduce(
@@ -388,6 +386,7 @@ function MainApp() {
         bestStreak,
         completedTopics,
         completedCUs,
+        completedLevels,
         updatedAt: serverTimestamp(),
       });
 
@@ -402,18 +401,51 @@ function MainApp() {
     [myProfile]
   );
 
-  const isFinalUnlocked =
-    (myProfile?.completedTopicsCount || 0) >= ALL_WORK_ACTIVITIES.length &&
-    (myProfile?.completedCUsCount || 0) >= COMPETENCY_UNITS.length;
+  const activeLevel =
+    LEARNING_LEVELS.find((lvl) => lvl.id === selectedLevelId) || LEARNING_LEVELS[0];
+
+  const activeLevelWorkActivities = useMemo(
+    () => activeLevel.competencyUnits.flatMap((cu) => cu.workActivities),
+    [activeLevel]
+  );
+
+  const activeLevelPassedTopicsCount = useMemo(
+    () => activeLevelWorkActivities.filter((wa) => completedTopicsSet.has(wa.id)).length,
+    [activeLevelWorkActivities, completedTopicsSet]
+  );
+
+  const activeLevelPassedCUsCount = useMemo(
+    () =>
+      activeLevel.competencyUnits.filter((cu) =>
+        cu.workActivities.every((wa) => completedTopicsSet.has(wa.id))
+      ).length,
+    [activeLevel, completedTopicsSet]
+  );
+
+  const isActiveLevelFinalUnlocked =
+    activeLevelPassedTopicsCount >= activeLevelWorkActivities.length &&
+    activeLevelPassedCUsCount >= activeLevel.competencyUnits.length;
+
+  const isActiveLevelFinalCompleted = Boolean(
+    topicProgress[activeLevel.finalChallenge.id]?.passed ||
+      myProfile?.completedLevels?.includes(activeLevel.id) ||
+      (activeLevel.id === 'T2' &&
+        myProfile?.finalCompleted &&
+        (!myProfile.completedLevels || myProfile.completedLevels.includes('T2')))
+  );
+
+  const activeLevelFinalBestScore =
+    topicProgress[activeLevel.finalChallenge.id]?.bestScore ||
+    (activeLevel.id === 'T2' && !myProfile?.completedLevels ? myProfile?.finalScore || 0 : 0);
 
   const activeCU =
-    COMPETENCY_UNITS.find((c) => c.id === selectedCUId) || COMPETENCY_UNITS[0];
+    activeLevel.competencyUnits.find((c) => c.id === selectedCUId) ||
+    activeLevel.competencyUnits[0];
 
   // SCREEN: MASTER ADMIN CONSOLE
   if (screen === 'ADMIN' && adminToken) {
     return (
       <MasterAdminPanel
-        adminToken={adminToken}
         adminId={adminId}
         firebaseAdminUid={user?.uid || null}
         hasFirebaseAdminAccess={hasFirebaseAdminAccess}
@@ -435,24 +467,6 @@ function MainApp() {
     );
   }
 
-  // SCREEN: INSTRUCTOR PORTAL
-  if (screen === 'INSTRUCTOR' && instructorToken && instructorSession) {
-    return (
-      <InstructorPanel
-        session={instructorSession}
-        players={players}
-        hasFirebaseUser={Boolean(user)}
-        onConnectGoogle={handleVerifyGoogleAdmin}
-        onSignOutInstructor={() => {
-          setInstructorToken(null);
-          setInstructorSession(null);
-          setScreen(myProfile ? 'HUB' : 'TITLE');
-        }}
-        onBack={() => setScreen(myProfile ? 'HUB' : 'TITLE')}
-      />
-    );
-  }
-
   // SCREEN 1: TITLE SCREEN
   if (screen === 'TITLE') {
     return (
@@ -470,17 +484,9 @@ function MainApp() {
 
         <div className="relative z-10 px-6 md:px-12 pt-6 flex items-center justify-between gap-4">
           <div className="font-mono-tech text-xs text-amber-400 tracking-wide">
-            NOSS F432-005-2:2019 · TAHAP 2
+            NOSS ELEKTRIK · TAHAP 2, TAHAP 3 &amp; TAHAP 4
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleOpenInstructorGate}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 hover:border-sky-400 text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-sky-400" />
-              <span>Pengajar</span>
-            </button>
             <button
               type="button"
               onClick={handleOpenAdminGate}
@@ -506,7 +512,7 @@ function MainApp() {
               viewBox="0 0 460 110"
               className="w-full max-w-md h-auto"
               role="img"
-              aria-label="VoltMaster Tahap 2"
+              aria-label="VoltMaster Tahap 2, 3 dan 4"
             >
               <g>
                 <rect x="0" y="14" width="54" height="54" rx="12" fill="#F59E0B" />
@@ -526,21 +532,21 @@ function MainApp() {
                   x="72"
                   y="68"
                   fill="#F59E0B"
-                  fontSize="15"
+                  fontSize="14.5"
                   fontWeight="700"
                   fontFamily="JetBrains Mono, monospace"
                 >
-                  ELEKTRIK FASA TUNGGAL · F432-005-2
+                  NOSS ELEKTRIK · TAHAP 2 · 3 · 4
                 </text>
               </g>
             </svg>
 
             <h1 className="text-3xl md:text-5xl font-extrabold text-slate-50 leading-tight text-balance">
-              Kuasai Semua Unit Kompetensi Tahap 2 Melalui Cabaran Kuiz Interaktif
+              Kuasai Kompetensi Elektrik Tahap 2, 3 &amp; 4 Melalui Cabaran Interaktif
             </h1>
 
             <p className="text-base text-slate-300 max-w-xl leading-relaxed">
-              Lulus kesemua 13 tajuk Aktiviti Kerja merangkumi CU 01 hingga CU 04 untuk membuka Cabaran Akhir Bersepadu, serta bersaing secara sihat di papan pendahulu mengikut kolej masing-masing.
+              Dari pendawaian satu fasa (Tahap 2), sistem tiga fasa &amp; kawalan motor (Tahap 3) hingga reka bentuk MSB/HV, APFC, PLC/VFD &amp; Solar PV (Tahap 4). Lulus semua tajuk untuk membuka Cabaran Akhir setiap tahap!
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -579,33 +585,38 @@ function MainApp() {
           <div className="lg:col-span-5 hidden lg:block">
             <div className="bg-[#111827]/90 border border-slate-700/70 rounded-2xl p-6 space-y-4">
               <div className="text-xs font-semibold text-amber-400">
-                Struktur Tahap 2 · F432-005-2
+                Laluan Kompetensi · 3 Tahap NOSS (12 CU · 37 Tajuk)
               </div>
               <div className="space-y-3 text-sm text-slate-300">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span>CU 01 · Lukisan Satu Fasa</span>
-                  <span className="font-mono-tech text-xs text-slate-400">4 Tajuk WA</span>
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                  <div>
+                    <div className="font-semibold text-slate-100">Tahap 2 · F432-005-2</div>
+                    <div className="text-xs text-slate-400">Satu Fasa 240V · DOL</div>
+                  </div>
+                  <span className="font-mono-tech text-xs text-amber-400">4 CU · 13 WA</span>
                 </div>
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span>CU 02 · Pendawaian Satu Fasa</span>
-                  <span className="font-mono-tech text-xs text-slate-400">3 Tajuk WA</span>
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                  <div>
+                    <div className="font-semibold text-slate-100">Tahap 3 · F432-005-3</div>
+                    <div className="text-xs text-slate-400">Tiga Fasa 415V · Star-Delta</div>
+                  </div>
+                  <span className="font-mono-tech text-xs text-sky-400">4 CU · 12 WA</span>
                 </div>
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span>CU 03 · Penyelenggaraan Sistem</span>
-                  <span className="font-mono-tech text-xs text-slate-400">3 Tajuk WA</span>
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                  <div>
+                    <div className="font-semibold text-slate-100">Tahap 4 · DKM Kejuruteraan</div>
+                    <div className="text-xs text-slate-400">MSB/HV · APFC · PLC/VFD · Solar</div>
+                  </div>
+                  <span className="font-mono-tech text-xs text-emerald-400">4 CU · 12 WA</span>
                 </div>
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span>CU 04 · Motor & Kawalan Motor</span>
-                  <span className="font-mono-tech text-xs text-slate-400">3 Tajuk WA</span>
-                </div>
-                <div className="flex items-center justify-between text-emerald-400 font-semibold">
+                <div className="flex items-center justify-between text-emerald-400 font-semibold pt-0.5">
                   <span>Cabaran Akhir Bersepadu</span>
-                  <span className="font-mono-tech text-xs">12 Soalan Master</span>
+                  <span className="font-mono-tech text-xs">3 Peperiksaan Master</span>
                 </div>
               </div>
               <div className="pt-2 flex items-center gap-2 text-xs text-slate-400">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Pengesahan swafoto kamera langsung & pemilihan kolej wajib semasa daftar.</span>
+                <span>Pengesahan swafoto kamera langsung &amp; pemilihan kolej wajib semasa daftar.</span>
               </div>
             </div>
           </div>
@@ -617,19 +628,12 @@ function MainApp() {
 
         {showStaffModal && (
           <StaffLoginModal
-            initialTab={staffModalTab}
             onClose={() => setShowStaffModal(false)}
             onAdminAuthenticated={(token, id) => {
               setAdminToken(token);
               setAdminId(id);
               setShowStaffModal(false);
               setScreen('ADMIN');
-            }}
-            onInstructorAuthenticated={(token, session) => {
-              setInstructorToken(token);
-              setInstructorSession(session);
-              setShowStaffModal(false);
-              setScreen('INSTRUCTOR');
             }}
           />
         )}
@@ -651,19 +655,12 @@ function MainApp() {
         />
         {showStaffModal && (
           <StaffLoginModal
-            initialTab={staffModalTab}
             onClose={() => setShowStaffModal(false)}
             onAdminAuthenticated={(token, id) => {
               setAdminToken(token);
               setAdminId(id);
               setShowStaffModal(false);
               setScreen('ADMIN');
-            }}
-            onInstructorAuthenticated={(token, session) => {
-              setInstructorToken(token);
-              setInstructorSession(session);
-              setShowStaffModal(false);
-              setScreen('INSTRUCTOR');
             }}
           />
         )}
@@ -673,10 +670,14 @@ function MainApp() {
 
   // SCREEN 3: ACTIVE QUIZ GAMEPLAY
   if (screen === 'PLAYING' && activeActivity) {
+    const activeQuizLevel =
+      LEARNING_LEVELS.find((lvl) => lvl.id === activeActivityLevelId) || LEARNING_LEVELS[0];
     return (
       <QuizArena
         activity={activeActivity}
-        isFinal={activeActivity.id === FINAL_CHALLENGE_ID}
+        isFinal={Boolean(FINAL_CHALLENGE_BY_ID[activeActivity.id])}
+        levelLabel={activeQuizLevel.shortLabel}
+        systemLabel={activeQuizLevel.voltageSystemLabel}
         onComplete={handleQuizComplete}
         onExit={() => {
           setActiveActivity(null);
@@ -696,24 +697,26 @@ function MainApp() {
           className="text-lg font-bold tracking-tight text-slate-50 flex items-center gap-2 whitespace-nowrap shrink-0"
         >
           <Zap className="w-5 h-5 text-amber-400" />
-          <span>VoltMaster F432-005-2</span>
+          <span>VoltMaster · Tahap 2, 3 &amp; 4</span>
         </button>
 
         <div className="hidden lg:flex items-center gap-4 text-xs text-slate-400">
           <span className="truncate max-w-[220px]">
-            {myProfile?.collegeName || myProfile?.cohort || 'Tahap 2'}
+            {myProfile?.collegeName || myProfile?.cohort || activeLevel.shortLabel}
           </span>
-          {myProfile?.instructorName && (
+          {(myProfile?.className || myProfile?.instructorName) && (
             <>
               <span aria-hidden="true">·</span>
               <span className="truncate max-w-[180px]">
-                Pengajar: {myProfile.instructorName}
+                {myProfile.className
+                  ? `Kelas: ${myProfile.className}`
+                  : `Pengajar: ${myProfile.instructorName}`}
               </span>
             </>
           )}
           <span aria-hidden="true">·</span>
           <span className="font-mono-tech text-amber-400 font-semibold tabular-nums">
-            {myProfile?.completedTopicsCount || 0}/13 Tajuk Lulus
+            {myProfile?.completedTopicsCount || 0}/37 Tajuk Lulus
           </span>
         </div>
 
@@ -768,17 +771,80 @@ function MainApp() {
 
       <main className="flex-1 max-w-[1440px] w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-6">
+          {/* Segmented Level Selector (Tahap 2 / Tahap 3 / Tahap 4) */}
+          <section aria-label="Pemilihan Tahap NOSS" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {LEARNING_LEVELS.map((lvl) => {
+              const lvlWAs = lvl.competencyUnits.flatMap((cu) => cu.workActivities);
+              const lvlPassed = lvlWAs.filter((wa) => completedTopicsSet.has(wa.id)).length;
+              const lvlFinalDone = Boolean(
+                topicProgress[lvl.finalChallenge.id]?.passed ||
+                  myProfile?.completedLevels?.includes(lvl.id) ||
+                  (lvl.id === 'T2' &&
+                    myProfile?.finalCompleted &&
+                    (!myProfile.completedLevels || myProfile.completedLevels.includes('T2')))
+              );
+              const isLvlActive = lvl.id === activeLevel.id;
+
+              return (
+                <button
+                  key={lvl.id}
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setSelectedLevelId(lvl.id);
+                    setSelectedCUId(lvl.competencyUnits[0].id);
+                  }}
+                  className={`text-left p-3.5 rounded-xl border transition-all duration-150 ${
+                    isLvlActive
+                      ? 'bg-[#152036] border-amber-500 text-slate-50'
+                      : 'bg-[#111827] border-slate-800 hover:border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span
+                      className={`font-mono-tech font-bold ${
+                        isLvlActive ? 'text-amber-400' : 'text-slate-400'
+                      }`}
+                    >
+                      {lvl.shortLabel.toUpperCase()}
+                    </span>
+                    {lvlFinalDone ? (
+                      <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                        <Crown className="w-3.5 h-3.5" />
+                        Tamat
+                      </span>
+                    ) : (
+                      <span className="font-mono-tech text-slate-400 tabular-nums">
+                        {lvlPassed}/{lvlWAs.length} WA
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-sm font-bold mt-1 truncate">
+                    {lvl.id === 'T2'
+                      ? 'Satu Fasa (240V)'
+                      : lvl.id === 'T3'
+                      ? 'Tiga Fasa (415V)'
+                      : 'DKM · Sistem Kuasa & PLC'}
+                  </div>
+                  <div className="font-mono-tech text-[10px] text-slate-400 truncate mt-0.5">
+                    {lvl.nossCode}
+                  </div>
+                </button>
+              );
+            })}
+          </section>
+
           <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-[#111827] border border-slate-800 rounded-xl p-4">
-              <div className="text-xs text-slate-400">Tajuk Lulus</div>
+              <div className="text-xs text-slate-400">Tajuk {activeLevel.shortLabel}</div>
               <div className="font-mono-tech text-2xl font-bold text-slate-50 tabular-nums mt-1">
-                {myProfile?.completedTopicsCount || 0} / 13
+                {activeLevelPassedTopicsCount} / {activeLevelWorkActivities.length}
               </div>
             </div>
             <div className="bg-[#111827] border border-slate-800 rounded-xl p-4">
-              <div className="text-xs text-slate-400">CU Selesai</div>
+              <div className="text-xs text-slate-400">CU {activeLevel.shortLabel}</div>
               <div className="font-mono-tech text-2xl font-bold text-amber-400 tabular-nums mt-1">
-                {myProfile?.completedCUsCount || 0} / 4
+                {activeLevelPassedCUsCount} / {activeLevel.competencyUnits.length}
               </div>
             </div>
             <div className="bg-[#111827] border border-slate-800 rounded-xl p-4">
@@ -788,12 +854,12 @@ function MainApp() {
               </div>
             </div>
             <div className="bg-[#111827] border border-slate-800 rounded-xl p-4">
-              <div className="text-xs text-slate-400">Status Tahap 2</div>
+              <div className="text-xs text-slate-400">Status {activeLevel.shortLabel}</div>
               <div className="text-sm font-bold mt-2 flex items-center gap-1.5">
-                {myProfile?.finalCompleted ? (
+                {isActiveLevelFinalCompleted ? (
                   <span className="text-emerald-400 inline-flex items-center gap-1">
                     <Crown className="w-4 h-4" />
-                    Tamat Tahap 2
+                    Tamat {activeLevel.shortLabel}
                   </span>
                 ) : (
                   <span className="text-slate-300">Dalam Latihan</span>
@@ -803,17 +869,22 @@ function MainApp() {
           </section>
 
           <section className="space-y-4">
-            <div>
-              <h1 className="text-xl md:text-2xl font-bold text-slate-50">
-                Unit Kompetensi (CU 01 – CU 04)
-              </h1>
-              <p className="text-xs md:text-sm text-slate-400 mt-0.5">
-                Pilih CU dan selesaikan semua tajuk Aktiviti Kerja (≥ 80% setiap tajuk).
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div>
+                <div className="font-mono-tech text-xs text-amber-400">
+                  {activeLevel.nossCode} · {activeLevel.voltageSystemLabel}
+                </div>
+                <h1 className="text-xl md:text-2xl font-bold text-slate-50 mt-0.5">
+                  {activeLevel.shortLabel}: {activeLevel.title}
+                </h1>
+                <p className="text-xs md:text-sm text-slate-400 mt-0.5">
+                  Pilih CU dan selesaikan semua tajuk Aktiviti Kerja (≥ 80% setiap tajuk).
+                </p>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {COMPETENCY_UNITS.map((cu) => {
+              {activeLevel.competencyUnits.map((cu) => {
                 const passedInCU = cu.workActivities.filter((wa) =>
                   completedTopicsSet.has(wa.id)
                 ).length;
@@ -925,7 +996,7 @@ function MainApp() {
                       )}
                       <button
                         type="button"
-                        onClick={() => handleLaunchActivity(wa)}
+                        onClick={() => handleLaunchActivity(wa, activeLevel.id)}
                         className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                           isPassed
                             ? 'bg-slate-800 hover:bg-slate-700 text-slate-100'
@@ -944,61 +1015,64 @@ function MainApp() {
 
           <section
             className={`rounded-2xl border p-5 md:p-6 flex flex-col sm:flex-row items-center gap-5 ${
-              isFinalUnlocked
+              isActiveLevelFinalUnlocked
                 ? 'bg-gradient-to-br from-[#192338] to-[#111827] border-amber-500/60'
                 : 'bg-[#0E1525] border-slate-800/90'
             }`}
           >
             <img
               src={FINAL_CREST_IMAGE}
-              alt="Lencana Cabaran Akhir F432-005-2"
+              alt={`Lencana Cabaran Akhir ${activeLevel.shortLabel}`}
               referrerPolicy="no-referrer"
               className={`w-24 h-24 rounded-2xl object-cover border shrink-0 ${
-                isFinalUnlocked ? 'border-amber-400/70' : 'border-slate-700 opacity-60 grayscale'
+                isActiveLevelFinalUnlocked ? 'border-amber-400/70' : 'border-slate-700 opacity-60 grayscale'
               }`}
             />
 
             <div className="flex-1 space-y-1.5 text-center sm:text-left">
               <div className="flex items-center justify-center sm:justify-start gap-2 text-xs font-semibold">
-                {isFinalUnlocked ? (
+                {isActiveLevelFinalUnlocked ? (
                   <span className="text-amber-400 inline-flex items-center gap-1.5">
                     <Award className="w-4 h-4" />
-                    Cabaran Akhir Tahap 2 Dibuka
+                    Cabaran Akhir {activeLevel.shortLabel} Dibuka
                   </span>
                 ) : (
                   <span className="text-slate-400 inline-flex items-center gap-1.5">
                     <Lock className="w-4 h-4" />
-                    Terkunci ({myProfile?.completedTopicsCount || 0}/13 Tajuk Selesai)
+                    Terkunci ({activeLevelPassedTopicsCount}/{activeLevelWorkActivities.length} Tajuk Selesai)
                   </span>
                 )}
               </div>
 
               <h2 className="text-xl font-bold text-slate-50">
-                {FINAL_CHALLENGE.title}
+                {activeLevel.finalChallenge.title}
               </h2>
               <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
-                {isFinalUnlocked
-                  ? 'Gabungan 12 soalan teknikal tahap tinggi merentas semua CU 01–CU 04. Capai ≥ 75% untuk diiktiraf Tamat Tahap 2 pada papan pendahulu!'
-                  : 'Anda wajib melepasi kesemua 13 tajuk Aktiviti Kerja di dalam CU 01, CU 02, CU 03, dan CU 04 terlebih dahulu sebelum menyahut Cabaran Akhir ini.'}
+                {isActiveLevelFinalUnlocked
+                  ? `Gabungan ${activeLevel.finalChallenge.questions.length} soalan teknikal tahap tinggi merentas semua CU 01–CU 04 (${activeLevel.shortLabel}). Capai ≥ 75% untuk diiktiraf Tamat ${activeLevel.shortLabel} pada papan pendahulu!`
+                  : `Anda wajib melepasi kesemua ${activeLevelWorkActivities.length} tajuk Aktiviti Kerja bagi ${activeLevel.shortLabel} di dalam CU 01, CU 02, CU 03, dan CU 04 terlebih dahulu sebelum menyahut Cabaran Akhir ini.`}
               </p>
 
-              {myProfile?.finalCompleted && (
+              {isActiveLevelFinalCompleted && activeLevelFinalBestScore > 0 && (
                 <div className="text-xs font-semibold text-emerald-400 pt-1">
-                  Keputusan Terbaik Cabaran Akhir: {myProfile.finalScore.toLocaleString()} mata
+                  Keputusan Terbaik Cabaran Akhir {activeLevel.shortLabel}:{' '}
+                  {activeLevelFinalBestScore.toLocaleString()} mata
                 </div>
               )}
             </div>
 
             <button
               type="button"
-              disabled={!isFinalUnlocked}
-              onClick={() => handleLaunchActivity(FINAL_CHALLENGE)}
+              disabled={!isActiveLevelFinalUnlocked}
+              onClick={() => handleLaunchActivity(activeLevel.finalChallenge, activeLevel.id)}
               className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-sm transition-colors whitespace-nowrap shrink-0"
             >
-              {isFinalUnlocked ? (
+              {isActiveLevelFinalUnlocked ? (
                 <>
                   <Crown className="w-4 h-4" />
-                  <span>{myProfile?.finalCompleted ? 'Ulang Cabaran Akhir' : 'Mula Cabaran Akhir'}</span>
+                  <span>
+                    {isActiveLevelFinalCompleted ? 'Ulang Cabaran Akhir' : 'Mula Cabaran Akhir'}
+                  </span>
                 </>
               ) : (
                 <>
@@ -1022,19 +1096,12 @@ function MainApp() {
 
       {showStaffModal && (
         <StaffLoginModal
-          initialTab={staffModalTab}
           onClose={() => setShowStaffModal(false)}
           onAdminAuthenticated={(token, id) => {
             setAdminToken(token);
             setAdminId(id);
             setShowStaffModal(false);
             setScreen('ADMIN');
-          }}
-          onInstructorAuthenticated={(token, session) => {
-            setInstructorToken(token);
-            setInstructorSession(session);
-            setShowStaffModal(false);
-            setScreen('INSTRUCTOR');
           }}
         />
       )}
