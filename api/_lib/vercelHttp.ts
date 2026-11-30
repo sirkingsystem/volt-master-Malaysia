@@ -49,8 +49,31 @@ export function getQueryParam(
   key: string
 ): string {
   const val = req.query?.[key];
-  if (Array.isArray(val)) return val[0] || '';
-  if (typeof val === 'string') return val;
+  if (Array.isArray(val) && val[0]) {
+    try {
+      return decodeURIComponent(val[0]);
+    } catch {
+      return val[0];
+    }
+  }
+  if (typeof val === 'string' && val) {
+    try {
+      return decodeURIComponent(val);
+    } catch {
+      return val;
+    }
+  }
+  if (key === 'instructorId' && typeof req.url === 'string') {
+    const cleanPath = req.url.split('?')[0] || '';
+    const match = cleanPath.match(/^\/api\/instructors\/([^/]+)(?:\/password)?\/?$/);
+    if (match?.[1]) {
+      try {
+        return decodeURIComponent(match[1]);
+      } catch {
+        return match[1];
+      }
+    }
+  }
   return '';
 }
 

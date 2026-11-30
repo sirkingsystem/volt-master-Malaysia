@@ -52,6 +52,7 @@ interface MasterAdminPanelProps {
 type ActionTarget =
   | { kind: 'reset_player'; player: PlayerPublicProfile }
   | { kind: 'delete_player'; player: PlayerPublicProfile }
+  | { kind: 'delete_instructor'; instructor: InstructorAccount }
   | { kind: 'reset_college'; collegeId: string; collegeName: string; count: number }
   | { kind: 'reset_all'; count: number };
 
@@ -111,12 +112,15 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
   const [extraInstructorName, setExtraInstructorName] = useState<string>('');
 
   // Instructor IDs & Passwords state
+  const CUSTOM_COLLEGE_VALUE = '__CUSTOM__';
   const [instructorAccounts, setInstructorAccounts] = useState<InstructorAccount[]>([]);
-  const [instCollegeId, setInstCollegeId] = useState<string>('');
+  const [instCollegeId, setInstCollegeId] = useState<string>(CUSTOM_COLLEGE_VALUE);
+  const [instCustomCollegeName, setInstCustomCollegeName] = useState<string>('');
   const [instFullName, setInstFullName] = useState<string>('');
   const [instUsernameId, setInstUsernameId] = useState<string>('');
   const [instPassword, setInstPassword] = useState<string>('');
   const [instError, setInstError] = useState<string>('');
+  const [instLoading, setInstLoading] = useState<boolean>(false);
   const [savingInst, setSavingInst] = useState<boolean>(false);
   const [resetPwdTarget, setResetPwdTarget] = useState<string | null>(null);
   const [resetPwdValue, setResetPwdValue] = useState<string>('');
@@ -128,22 +132,36 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
   const [statusMessage, setStatusMessage] = useState<string>('');
 
   useEffect(() => {
-    if (colleges.length > 0 && !colleges.some((c) => c.id === instCollegeId)) {
+    if (colleges.length === 0) {
+      setInstCollegeId(CUSTOM_COLLEGE_VALUE);
+    } else if (
+      instCollegeId !== CUSTOM_COLLEGE_VALUE &&
+      !colleges.some((c) => c.id === instCollegeId)
+    ) {
+      setInstCollegeId(colleges[0].id);
+    } else if (instCollegeId === CUSTOM_COLLEGE_VALUE && !instCustomCollegeName.trim()) {
       setInstCollegeId(colleges[0].id);
     }
-  }, [colleges, instCollegeId]);
+  }, [colleges, instCollegeId, instCustomCollegeName]);
 
   const fetchInstructors = useCallback(async (): Promise<void> => {
     if (!adminToken) return;
+    setInstLoading(true);
     try {
       const res = await fetch('/api/instructors', {
         headers: { Authorization: `Bearer ${adminToken}` },
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        setInstError(errData.error || 'Gagal memuat turun senarai ID pengajar.');
+        return;
+      }
       const data = (await res.json()) as { instructors: InstructorAccount[] };
       setInstructorAccounts(data.instructors || []);
     } catch {
-      // Ignore transient fetch errors
+      setInstError('Ralat sambungan semasa memuatkan senarai pengajar.');
+    } finally {
+      setInstLoading(false);
     }
   }, [adminToken]);
 
@@ -337,9 +355,19 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
     e.preventDefault();
     setInstError('');
 
-    const targetCollege = colleges.find((c) => c.id === instCollegeId);
-    if (!targetCollege) {
-      setInstError('Sila pilih atau cipta kolej terlebih dahulu.');
+    const existingCollege =
+      instCollegeId !== CUSTOM_COLLEGE_VALUE
+        ? colleges.find((c) => c.id === instCollegeId)
+        : undefined;
+
+    const customName = instCustomCollegeName.trim();
+    const targetCollegeId = existingCollege
+      ? existingCollege.id
+      : slugifyCollegeId(customName);
+    const targetCollegeName = existingCollege ? existingCollege.name : customName;
+
+    if (!existingCollege && (customName.length < 2 || customName.length > 80)) {
+      setInstError('Sila pilih kolej atau masukkan nama kolej (2–80 aksara).');
       return;
     }
 
@@ -354,8 +382,8 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
         body: JSON.stringify({
           instructorId: instUsernameId.trim(),
           instructorName: instFullName.trim(),
-          collegeId: targetCollege.id,
-          collegeName: targetCollege.name,
+          collegeId: targetCollegeId,
+          collegeName: targetCollegeName,
           password: instPassword,
         }),
       });
@@ -368,24 +396,46 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
         return;
       }
 
-      // Sync instructor name into Firestore college doc if missing & Firebase admin verified
-      if (
-        hasFirebaseAdminAccess &&
-        !targetCollege.instructors.includes(data.instructor.instructorName) &&
-        targetCollege.instructors.length < 20
-      ) {
-        await updateDoc(doc(db, 'colleges', targetCollege.id), {
-          instructors: [...targetCollege.instructors, data.instructor.instructorName],
-          updatedAt: serverTimestamp(),
-        });
+      // Sync instructor/college into Firestore when Firebase Admin is connected
+      if (hasFirebaseAdminAccess && firebaseAdminUid) {
+        try {
+          if (existingCollege) {
+            if (
+              !existingCollege.instructors.includes(data.instructor.instructorName) &&
+              existingCollege.instructors.length < 20
+            ) {
+              await updateDoc(doc(db, 'colleges', existingCollege.id), {
+                instructors: [
+                  ...existingCollege.instructors,
+                  data.instructor.instructorName,
+                ],
+                updatedAt: serverTimestamp(),
+              });
+            }
+          } else {
+            await setDoc(doc(db, 'colleges', targetCollegeId), {
+              id: targetCollegeId,
+              name: targetCollegeName,
+              instructors: [data.instructor.instructorName],
+              active: true,
+              createdBy: firebaseAdminUid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch {
+          // Do not fail instructor creation if optional Firestore sync is blocked
+        }
       }
 
       sound.playVictory();
       setInstFullName('');
       setInstUsernameId('');
       setInstPassword('');
+      setInstCustomCollegeName('');
+      setInstructorAccounts((prev) => [data.instructor!, ...prev]);
       setStatusMessage(
-        `ID Pengajar "${data.instructor.instructorId}" untuk ${targetCollege.name} berjaya dicipta.`
+        `ID Pengajar "${data.instructor.instructorId}" untuk ${targetCollegeName} berjaya dicipta.`
       );
       await fetchInstructors();
     } catch {
@@ -427,23 +477,49 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
     }
   };
 
-  const handleDeleteInstructorAccount = async (instructorId: string): Promise<void> => {
-    try {
-      const res = await fetch(
-        `/api/instructors/${encodeURIComponent(instructorId)}`,
-        {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${adminToken}` },
-        }
-      );
-      if (res.ok) {
-        sound.playClick();
-        setStatusMessage(`ID Pengajar "${instructorId}" telah dipadam.`);
-        await fetchInstructors();
+  const handleDeleteInstructorAccount = async (
+    instructor: InstructorAccount
+  ): Promise<void> => {
+    setInstError('');
+    const res = await fetch(
+      `/api/instructors/${encodeURIComponent(instructor.instructorId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
       }
-    } catch {
-      setInstError('Gagal memadam ID pengajar.');
+    );
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setInstError(data.error || 'Gagal memadam ID pengajar.');
+      throw new Error(data.error || 'Gagal memadam ID pengajar.');
     }
+
+    // Optionally remove from college instructors list in Firestore if > 1 instructor remains
+    if (hasFirebaseAdminAccess) {
+      const matchedCollege = colleges.find((c) => c.id === instructor.collegeId);
+      if (
+        matchedCollege &&
+        matchedCollege.instructors.includes(instructor.instructorName) &&
+        matchedCollege.instructors.length > 1
+      ) {
+        try {
+          await updateDoc(doc(db, 'colleges', matchedCollege.id), {
+            instructors: matchedCollege.instructors.filter(
+              (n) => n !== instructor.instructorName
+            ),
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // Ignore optional Firestore sync error
+        }
+      }
+    }
+
+    setInstructorAccounts((prev) =>
+      prev.filter((item) => item.instructorId !== instructor.instructorId)
+    );
+    setStatusMessage(`ID Pengajar "${instructor.instructorId}" telah dipadam.`);
+    await fetchInstructors();
   };
 
   // --- RESET & DELETE USER RECORDS IN FIRESTORE ---
@@ -518,6 +594,12 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
     if (!pendingAction) return;
     setProcessingAction(true);
     try {
+      if (pendingAction.kind === 'delete_instructor') {
+        await handleDeleteInstructorAccount(pendingAction.instructor);
+        sound.playClick();
+        setPendingAction(null);
+        return;
+      }
       if (pendingAction.kind === 'reset_player') {
         await resetPlayersList([pendingAction.player]);
         setStatusMessage(
@@ -545,7 +627,11 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
       sound.playVictory();
       setPendingAction(null);
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'players');
+      if (pendingAction.kind !== 'delete_instructor') {
+        handleFirestoreError(err, OperationType.WRITE, 'players');
+      } else {
+        setPendingAction(null);
+      }
     } finally {
       setProcessingAction(false);
     }
@@ -853,19 +939,8 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
                 </h2>
               </div>
 
-              {colleges.length === 0 ? (
-                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200 space-y-2">
-                  <p>Sila tambah sekurang-kurangnya satu kolej terlebih dahulu di tab Senarai Kolej.</p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('colleges')}
-                    className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs"
-                  >
-                    Pergi ke Senarai Kolej
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={(e) => void handleCreateInstructorAccount(e)} className="space-y-3.5">
+              <form onSubmit={(e) => void handleCreateInstructorAccount(e)} className="space-y-3.5">
+                {colleges.length > 0 && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">
                       Kolej Pengajar
@@ -880,75 +955,110 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
                           {c.name}
                         </option>
                       ))}
+                      <option value={CUSTOM_COLLEGE_VALUE}>
+                        + Masukkan Nama Kolej Baharu...
+                      </option>
                     </select>
                   </div>
+                )}
 
+                {(colleges.length === 0 || instCollegeId === CUSTOM_COLLEGE_VALUE) && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Nama Penuh Pengajar
+                      Nama Kolej / Pusat Bertauliah
                     </label>
                     <input
                       type="text"
                       required
-                      value={instFullName}
-                      onChange={(e) => setInstFullName(e.target.value)}
-                      placeholder="Contoh: En. Azlan bin Ahmad"
+                      value={instCustomCollegeName}
+                      onChange={(e) => setInstCustomCollegeName(e.target.value)}
+                      placeholder="Contoh: IKBN Peretak"
                       className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-sky-400"
                     />
                   </div>
+                )}
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      ID Pengajar (untuk log masuk)
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={instUsernameId}
-                      onChange={(e) => setInstUsernameId(e.target.value)}
-                      placeholder="Contoh: pengajar_azlan"
-                      className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-sm font-mono-tech text-slate-100 focus:outline-none focus:border-sky-400"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Nama Penuh Pengajar
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={instFullName}
+                    onChange={(e) => setInstFullName(e.target.value)}
+                    placeholder="Contoh: En. Azlan bin Ahmad"
+                    className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-sky-400"
+                  />
+                </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Kata Laluan Pengajar (minimum 6 aksara)
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={6}
-                      value={instPassword}
-                      onChange={(e) => setInstPassword(e.target.value)}
-                      placeholder="Tetapkan kata laluan"
-                      className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-sky-400"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    ID Pengajar (untuk log masuk)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={instUsernameId}
+                    onChange={(e) => setInstUsernameId(e.target.value)}
+                    placeholder="Contoh: pengajar_azlan"
+                    className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-sm font-mono-tech text-slate-100 focus:outline-none focus:border-sky-400"
+                  />
+                </div>
 
-                  {instError && <p className="text-xs text-red-400">{instError}</p>}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Kata Laluan Pengajar (minimum 6 aksara)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={instPassword}
+                    onChange={(e) => setInstPassword(e.target.value)}
+                    placeholder="Tetapkan kata laluan"
+                    className="w-full px-3 py-2 rounded-lg bg-[#090E1A] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-sky-400"
+                  />
+                </div>
 
-                  <button
-                    type="submit"
-                    disabled={savingInst}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 text-slate-950 font-bold text-sm transition-colors"
-                  >
-                    <Plus className="w-4 h-4" />
-                    {savingInst ? 'Mencipta ID...' : 'Cipta ID & Kata Laluan Pengajar'}
-                  </button>
-                </form>
-              )}
+                {instError && <p className="text-xs text-red-400">{instError}</p>}
+
+                <button
+                  type="submit"
+                  disabled={savingInst}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 text-slate-950 font-bold text-sm transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  {savingInst ? 'Mencipta ID...' : 'Cipta ID & Kata Laluan Pengajar'}
+                </button>
+              </form>
             </section>
 
             <section className="lg:col-span-7 bg-[#111827] border border-slate-800 rounded-2xl p-5 md:p-6 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <h2 className="text-lg font-bold text-slate-50">
                   Senarai ID Pengajar Berdaftar
                 </h2>
-                <span className="font-mono-tech text-xs text-slate-400">
-                  {instructorAccounts.length} Akaun
-                </span>
+                <div className="flex items-center gap-2.5">
+                  <span className="font-mono-tech text-xs text-slate-400">
+                    {instructorAccounts.length} Akaun
+                  </span>
+                  <button
+                    type="button"
+                    disabled={instLoading}
+                    onClick={() => void fetchInstructors()}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-300"
+                  >
+                    {instLoading ? 'Memuat...' : 'Segar Semula'}
+                  </button>
+                </div>
               </div>
+
+              {instError && (
+                <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200">
+                  {instError}
+                </div>
+              )}
 
               {instructorAccounts.length === 0 ? (
                 <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">
@@ -961,7 +1071,7 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
                       key={inst.instructorId}
                       className="p-4 rounded-xl bg-[#0C1322] border border-slate-800 space-y-2.5"
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
                           <div className="font-mono-tech text-xs font-bold text-sky-400">
                             ID: {inst.instructorId}
@@ -987,11 +1097,13 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleDeleteInstructorAccount(inst.instructorId)}
-                            title="Padam ID Pengajar"
-                            className="p-1.5 rounded-lg bg-red-950/60 border border-red-500/30 hover:bg-red-900/60 text-red-300"
+                            onClick={() =>
+                              setPendingAction({ kind: 'delete_instructor', instructor: inst })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-950/60 border border-red-500/30 hover:bg-red-900/60 text-xs font-medium text-red-300 whitespace-nowrap shrink-0"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
+                            <span>Padam ID</span>
                           </button>
                         </div>
                       </div>
@@ -1227,20 +1339,25 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-[#111827] border border-red-500/40 rounded-2xl p-6 space-y-4">
             <div className="flex items-center gap-2.5 text-red-400">
-              {pendingAction.kind === 'delete_player' ? (
+              {pendingAction.kind === 'delete_player' ||
+              pendingAction.kind === 'delete_instructor' ? (
                 <Trash2 className="w-6 h-6 shrink-0" />
               ) : (
                 <ShieldAlert className="w-6 h-6 shrink-0" />
               )}
               <h3 className="text-lg font-bold text-slate-50">
                 {pendingAction.kind === 'delete_player'
-                  ? 'Sahkan Padam ID Pengguna'
+                  ? 'Sahkan Padam ID Pelatih'
+                  : pendingAction.kind === 'delete_instructor'
+                  ? 'Sahkan Padam ID Pengajar'
                   : 'Sahkan Reset Rekod'}
               </h3>
             </div>
             <p className="text-sm text-slate-300 leading-relaxed">
               {pendingAction.kind === 'delete_player'
                 ? `AMARAN: Anda pasti mahu MEMADAM ID pelatih "${pendingAction.player.displayName}" (${pendingAction.player.uid}) secara kekal? Profil dan semua rekod kuiznya akan dipadam.`
+                : pendingAction.kind === 'delete_instructor'
+                ? `Anda pasti mahu MEMADAM ID pengajar "${pendingAction.instructor.instructorId}" (${pendingAction.instructor.instructorName} — ${pendingAction.instructor.collegeName})? Akaun pengajar ini tidak lagi boleh log masuk.`
                 : pendingAction.kind === 'reset_player'
                 ? `Anda pasti mahu menetapkan semula semua markah dan kemajuan CU bagi pelatih "${pendingAction.player.displayName}" kepada sifar?`
                 : pendingAction.kind === 'reset_college'
@@ -1265,7 +1382,8 @@ export const MasterAdminPanel: React.FC<MasterAdminPanelProps> = ({
                 <ShieldCheck className="w-3.5 h-3.5" />
                 {processingAction
                   ? 'Memproses...'
-                  : pendingAction.kind === 'delete_player'
+                  : pendingAction.kind === 'delete_player' ||
+                    pendingAction.kind === 'delete_instructor'
                   ? 'Ya, Padam ID'
                   : 'Ya, Reset Sekarang'}
               </button>

@@ -341,7 +341,12 @@ export function authenticateHeader(
 }
 
 function isValidAccountId(id: string): boolean {
-  return /^[a-zA-Z0-9_-]{3,40}$/.test(id);
+  return (
+    /^[a-zA-Z0-9._-]{3,40}$/.test(id) &&
+    !id.includes('..') &&
+    !id.startsWith('.') &&
+    !id.endsWith('.')
+  );
 }
 
 export async function handleAdminStatus(): Promise<ApiResult> {
